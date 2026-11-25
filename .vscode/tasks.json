@@ -1,0 +1,35 @@
+{
+    // Tareas para terminal > Run Task... y para Ctrl+Shift+B.
+    //
+    // "problemMatcher": [] es deliberado: sin él, VS Code espera a que el proceso
+    // termine para marcarse como fallido, y estas tareas no terminan nunca porque
+    // abren una ventana. Con el array vacío se lanzan y ya está.
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Ajedrez: jugar",
+            "type": "shell",
+            "command": "python main_ventana.py",
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": [],
+            "presentation": { "reveal": "always", "panel": "dedicated" }
+        },
+        {
+            "label": "Ajedrez: pruebas",
+            "type": "shell",
+            "command": "python -m pytest -q",
+            "options": { "cwd": "${workspaceFolder}" },
+            "group": { "kind": "test", "isDefault": true },
+            "problemMatcher": [],
+            "presentation": { "reveal": "always", "panel": "dedicated" }
+        },
+        {
+            "label": "Ajedrez: comprobar ventana",
+            "type": "shell",
+            "command": "python smoke_ventana.py",
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": [],
+            "presentation": { "reveal": "always", "panel": "dedicated" }
+        }
+    ]
+}

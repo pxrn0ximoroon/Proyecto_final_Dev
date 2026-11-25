@@ -1,0 +1,60 @@
+{
+    // Ejecución desde el editor. F5 sobre main_ventana.py abre el tablero.
+    //
+    // "module": "main_ventana" en vez de "program": "main_ventana.py" a propósito:
+    // así el intérprete importa el archivo como módulo del proyecto, que es lo
+    // que necesitan los `from models import ...` que hace el resto del código.
+    // "program" además se deja el archivo en sys.path[0], pero no el directorio
+    // del proyecto, y las pruebas de importación fallarían.
+    //
+    // "console": "integratedTerminal" y no "internalConsole" porque es una
+    // ventana de tkinter: con la consola interna, cualquier print y cualquier
+    // traza salen en un panel que se cierra al terminar, y no se puede dejar
+    // el programa corriendo mientras se juega.
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Ajedrez",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "main_ventana",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
+            // Para depurar una jugada: poner un punto de ruptura donde interese y
+            // pulsar F5 con esta configuración. "justMyCode": false deja stepping
+            // entrar en la biblioteca estándar, que es lo que hace falta para
+            // seguir un fallo de tkinter hasta dentro del intérprete.
+            "name": "Ajedrez (sin depurar)",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "main_ventana",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": false
+        },
+        {
+            "name": "Pruebas",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "pytest",
+            "args": ["-q"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": false
+        },
+        {
+            // Abre la ventana y responde a los clics solos. Necesita pantalla, así
+            // que en Linux sin escritorio se lanza con xvfb-run.
+            "name": "Comprobar ventana",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "smoke_ventana",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": false
+        }
+    ]
+}
