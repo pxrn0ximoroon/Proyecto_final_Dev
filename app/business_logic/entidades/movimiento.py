@@ -39,10 +39,21 @@ class Movimiento:
             raise JugadaIlegalError(
                 f"Promoción inválida: {getattr(self.promocion, '__name__', self.promocion)!r}."
             )
+        # Ojo: aquí solo se valida que la clase de promoción sea una de las
+        # cuatro posibles. Que la jugada sea de verdad un peón llegando a la
+        # última fila lo comprueba ``Tablero``, que es quien ve la pieza que se
+        # mueve. ``Movimiento`` no guarda la pieza a propósito: la misma jugada
+        # "e2-e4" existe para blancas y para negras.
 
     @property
     def es_enroque(self) -> bool:
-        """True si el rey se desplaza dos columnas en la misma fila."""
+        """True si la geometría es la de un enroque (dos columnas, misma fila).
+
+        Solo tiene sentido cuando la pieza que se mueve es el rey; una dama que
+        se desplaza dos columnas en su fila también daría ``True``. Por eso lo
+        consulta únicamente ``Tablero`` al aplicar un movimiento de rey, y no
+        se usa como "esto es un enroque" en ningún otro sitio.
+        """
         return (
             abs(self.destino.columna - self.origen.columna) == 2
             and self.destino.fila == self.origen.fila
