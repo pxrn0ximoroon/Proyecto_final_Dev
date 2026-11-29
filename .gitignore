@@ -1,0 +1,35 @@
+# Byte-compiled / caché de Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Entornos virtuales
+.venv/
+venv/
+env/
+
+# Caché de pytest
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Base de datos y salidas generadas por el programa: son datos del usuario,
+# no del proyecto. Las carpetas se conservan con .gitkeep.
+# Se ignora el contenido (`data/output/*`) y no la carpeta, para poder
+# re-incluir su .gitkeep: git no puede volver a añadir un archivo si su
+# directorio padre está excluido.
+data/output/*
+!data/output/.gitkeep
+data/*.sqlite3
+data/*.sqlite3-journal
+data/*.db
+
+# Secretos y configuración local
+.env
+.env.*
+
+# Editores / sistema operativo
+.idea/
+.vscode/settings.json
+Thumbs.db
+desktop.ini

@@ -1,0 +1,17 @@
+[project]
+# Sección mínima: no se empaqueta ni se publica, pero declara qué es el
+# proyecto y con qué versión de Python se probó.
+name = "chesslab"
+version = "1.0.0"
+description = "Plataforma web de entrenamiento de ajedrez: partidas, análisis propio, ejercicios y repaso espaciado."
+requires-python = ">=3.14"
+
+[tool.pytest.ini_options]
+# `pythonpath = ["."]` permite que las pruebas hagan `from app.business_logic...`
+# sin instalar el proyecto: pytest añade la raíz del repo al sys.path.
+pythonpath = ["."]
+testpaths = ["tests"]
+# -v muestra el nombre de cada prueba (incluidas las parametrizadas) y
+# --strict-markers convierte un `@pytest.mark.tipografico` en un error, para
+# que un marcador mal escrito no pase desapercibido.
+addopts = "-v --strict-markers"

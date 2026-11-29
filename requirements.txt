@@ -1,0 +1,12 @@
+# Dependencias de ChessLab (versiones fijas: la entrega debe reproducirse igual
+# en la máquina de Andres, en la de Alejandro y en el CI).
+#
+# Flask: servidor web y plantillas Jinja2.
+Flask==3.1.3
+
+# SQLAlchemy: ORM para SQLite (capa persistence).
+SQLAlchemy==2.1.9
+
+# pytest: solo se usa para las pruebas; se instala con el mismo comando porque
+# el proyecto no se publica en PyPI y así un clon nuevo queda listo para probar.
+pytest==9.1.1
