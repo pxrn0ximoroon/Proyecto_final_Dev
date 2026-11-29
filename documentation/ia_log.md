@@ -36,8 +36,9 @@ código aguas arriba).
 
 ### Estado
 
-Sin commits ni pushes. Todo el trabajo está en el árbol de trabajo como archivos
-nuevos, listo para que Andres revise.
+Commit `afc1855` en `feat/persistencia-modelos`, pusheado a `origin`. La rama ya
+está rebaseada sobre `origin/feat/entidades` (`5327cc0`, árbol idéntico al de
+`7754071`), lista para revisión.
 
 ### Bloqueos
 
@@ -53,6 +54,6 @@ nuevos, listo para que Andres revise.
 - Responsable: Alejandro (capas `persistence/` e `interface/`)
 - Se terminó todo lo implementable sin tocar `business_logic/` ni los contratos
   congelados (`ports.py`, `errors.py`).
-- Siguiente paso: rebase rápido sobre `origin/feat/entidades`, revisión de PR y,
-  cuando Andres entregue las entidades faltantes, completar los adaptadores y la
-  interfaz.
+- Commit: `afc1855`, pusheado a `origin/feat/persistencia-modelos`.
+- Siguiente paso: revisión de PR y, cuando Andres entregue las entidades
+  faltantes, completar los adaptadores y la interfaz.
