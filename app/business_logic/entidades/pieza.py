@@ -26,6 +26,8 @@ from app.business_logic.entidades.color import Color
 from app.business_logic.entidades.posicion import (
     DESPLAZAMIENTOS_CABALLO,
     DESPLAZAMIENTOS_REY,
+    DIAGONALES,
+    ORTOGONALES,
     Posicion,
 )
 from app.business_logic.errors import EntradaInvalidaError, ErrorDominio
@@ -202,9 +204,7 @@ def _destinos_de_deslizamiento(
     return destinos
 
 
-# Direcciones que usan las piezas deslizadoras.
-ORTOGONALES = ((0, 1), (1, 0), (0, -1), (-1, 0))
-DIAGONALES = ((1, 1), (1, -1), (-1, -1), (-1, 1))
+# Direcciones que usan las piezas deslizadoras (ver ``posicion.py``).
 
 
 # ----------------------------------------------------------------------

@@ -24,6 +24,8 @@ __all__ = [
     "COLUMNAS",
     "DESPLAZAMIENTOS_CABALLO",
     "DESPLAZAMIENTOS_REY",
+    "DIAGONALES",
+    "ORTOGONALES",
     "Posicion",
 ]
 
@@ -38,6 +40,12 @@ DESPLAZAMIENTOS_REY = ((0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 
 
 # Los ocho saltos del caballo.
 DESPLAZAMIENTOS_CABALLO = ((1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2))
+
+# Direcciones de las piezas que se deslizan. Se definen aquí (y no en
+# ``pieza.py``) porque son geometría pura y las necesitan tanto las piezas
+# (para generar destinos) como el tablero (para saber qué casillas atacan).
+ORTOGONALES = ((0, 1), (1, 0), (0, -1), (-1, 0))
+DIAGONALES = ((1, 1), (1, -1), (-1, -1), (-1, 1))
 
 
 @dataclass(frozen=True, order=True, slots=True)

@@ -8,9 +8,9 @@ Orden de lectura (cada módulo solo importa de los anteriores)::
 ``movimiento`` une origen, destino y promoción; ``tablero`` aplica las reglas
 completas; ``partida`` añade turno, historial y resultado.
 
-Por ahora se reexporta lo que ya existe (hasta ``movimiento``). ``Tablero`` y
-``Partida`` se añadirán al paquete cuando estén implementados y probados, para
-no dejar ``imports`` que fallen a mitad de una tarea.
+Por ahora se reexporta lo que ya existe (hasta ``tablero``). ``Partida`` se
+añadirá al paquete cuando esté implementada y probada, para no dejar
+``imports`` que fallen a mitad de una tarea.
 """
 
 from app.business_logic.entidades.color import Color
@@ -26,6 +26,7 @@ from app.business_logic.entidades.pieza import (
     clase_de_pieza,
 )
 from app.business_logic.entidades.posicion import Posicion
+from app.business_logic.entidades.tablero import Tablero
 
 __all__ = [
     "Alfil",
@@ -37,6 +38,7 @@ __all__ = [
     "Pieza",
     "Posicion",
     "Rey",
+    "Tablero",
     "Torre",
     "clase_de_pieza",
 ]
