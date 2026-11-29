@@ -1,0 +1,65 @@
+"""El movimiento: origen, destino y (si toca) pieza de promoción.
+
+Es un valor inmutable y comparable por contenido, para poder escribir
+``if movimiento in tablero.movimientos_legales(color)``.
+
+La promoción se guarda como **clase** de pieza (``Dama``) y no como una letra
+(``"q"``): al aplicar la jugada hay que crear una pieza, y con la clase no hace
+falta traducir nada. El texto (SAN, FEN) se genera después a partir de la clase.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from app.business_logic.entidades.pieza import PIEZAS_PROMOCION, Pieza
+from app.business_logic.entidades.posicion import Posicion
+from app.business_logic.errors import ErrorDominio, JugadaIlegalError
+
+__all__ = ["Movimiento"]
+
+
+@dataclass(frozen=True, slots=True)
+class Movimiento:
+    """Un movimiento de ``origen`` a ``destino``, con promoción opcional."""
+
+    origen: Posicion
+    destino: Posicion
+    promocion: type[Pieza] | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.origen, Posicion) or not isinstance(self.destino, Posicion):
+            raise ErrorDominio("El origen y el destino deben ser Posicion.")
+        if self.origen == self.destino:
+            raise JugadaIlegalError(
+                f"El origen y el destino no pueden ser la misma casilla ({self.origen.notacion})."
+            )
+        if self.promocion is not None and self.promocion not in PIEZAS_PROMOCION:
+            # Un peón no puede promocionar a peón ni a rey.
+            raise JugadaIlegalError(
+                f"Promoción inválida: {getattr(self.promocion, '__name__', self.promocion)!r}."
+            )
+
+    @property
+    def es_enroque(self) -> bool:
+        """True si el rey se desplaza dos columnas en la misma fila."""
+        return (
+            abs(self.destino.columna - self.origen.columna) == 2
+            and self.destino.fila == self.origen.fila
+        )
+
+    @property
+    def es_avance_recto(self) -> bool:
+        """True si origen y destino comparten columna (avance de peón o torre)."""
+        return self.origen.columna == self.destino.columna
+
+    @property
+    def notacion(self) -> str:
+        """Notación de coordenadas, por ejemplo ``"e2-e4"`` o ``"e7-e8=Q"``."""
+        texto = f"{self.origen.notacion}-{self.destino.notacion}"
+        if self.promocion is not None:
+            texto += f"={self.promocion.LETRA}"
+        return texto
+
+    def __str__(self) -> str:
+        return self.notacion
