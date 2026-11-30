@@ -65,6 +65,45 @@ def tablero_desde_fen(fen: str) -> tuple[Tablero, Color]:
     return Tablero(piezas, derechos, ultima_jugada), Color.desde_texto(turno)
 
 
+def tablero_a_fen(tablero: Tablero, turno: Color = Color.BLANCO) -> str:
+    """Escribe un FEN a partir de un tablero. **Solo para pruebas.**
+
+    Es el inverso del lector de arriba y sirve para comprobar que un FEN va y
+    vuelve sin perder información (piezas, derechos y captura al paso). El
+    adaptador real de producción es ``persistence/fen_io.py``.
+    """
+    filas: list[str] = []
+    for fila in range(7, -1, -1):
+        texto = ""
+        vacias = 0
+        for columna in range(8):
+            pieza = tablero.obtener(Posicion(columna, fila))
+            if pieza is None:
+                vacias += 1
+                continue
+            if vacias:
+                texto += str(vacias)
+                vacias = 0
+            texto += pieza.letra_fen
+        if vacias:
+            texto += str(vacias)
+        filas.append(texto)
+
+    enroque = "".join(sorted(tablero.derechos_enroque)) or "-"
+
+    al_paso = "-"
+    ultima = tablero.ultima_jugada
+    if (
+        ultima is not None
+        and ultima.origen.columna == ultima.destino.columna
+        and abs(ultima.destino.fila - ultima.origen.fila) == 2
+    ):
+        intermedia = (ultima.origen.fila + ultima.destino.fila) // 2
+        al_paso = Posicion(ultima.destino.columna, intermedia).notacion
+
+    return f"{'/'.join(filas)} {turno.letra_fen} {enroque} {al_paso} 0 1"
+
+
 def perft(tablero: Tablero, color: Color, profundidad: int) -> int:
     """Número de rutas de ``profundidad`` jugadas legales desde la posición.
 

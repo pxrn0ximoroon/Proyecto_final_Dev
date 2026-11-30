@@ -1,0 +1,361 @@
+"""PartidaController: el punto donde el dominio se encuentra con el almacenamiento.
+
+Es la capa que usan las rutas de Flask. Su trabajo:
+
+- **Orquestar** entidades, motor, clasificador y mazo.
+- **Persistir** a través del puerto ``BaseStorage`` (nunca de SQL ni de Flask).
+- **Lanzar el análisis en segundo plano** con ``ThreadPoolExecutor`` para que
+  ``POST /partidas/<id>/analizar`` responda enseguida y
+  ``GET /partidas/<id>/analisis`` consulte el avance.
+
+Concurrencia (lo que hay que poder explicar):
+
+- Un ``threading.Lock`` **por partida**: mientras se analiza una partida nadie
+  la mueve ni la analiza dos veces. Los diccionarios de *locks* y de progreso
+  se protegen con un **lock global** propio, porque ``dict`` no es seguro entre
+  hilos para crear entradas nuevas.
+- Dos partidas distintas se analizan a la vez (hasta ``trabajadores``).
+- Los contadores de progreso usan un lock corto aparte para que consultar el
+  estado no espere a que termine el análisis.
+
+El GIL: el análisis es trabajo de CPU en Python puro, así que **no** se espera
+una mejora lineal al subir hilos. Eso se mide, no se supone (ver
+``app/utilities/benchmark_hilos.py``).
+
+FEN: el dominio no sabe escribir FEN. El controlador recibe dos funciones
+inyectadas (``de_fen`` y ``a_fen``) que la interfaz conecta con
+``persistence/fen_io.py``. En las pruebas se usan las de ``tests/apoyo.py``.
+Así no se amplía el contrato ``BaseStorage`` sin aprobación de los dos.
+"""
+
+from __future__ import annotations
+
+import threading
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass, replace
+from datetime import date, datetime, timedelta
+from enum import Enum
+from typing import Callable
+
+from app.business_logic.clasificador import Clasificador
+from app.business_logic.entidades.color import Color
+from app.business_logic.entidades.ejercicio import Ejercicio
+from app.business_logic.entidades.jugada import Jugada, TipoClasificacion
+from app.business_logic.entidades.movimiento import Movimiento
+from app.business_logic.entidades.partida import Partida
+from app.business_logic.entidades.tablero import Tablero
+from app.business_logic.errors import ErrorDominio, RespuestaInvalidaError
+from app.business_logic.mazo import Mazo
+from app.business_logic.motor import Motor
+from app.business_logic.ports import BaseStorage
+
+__all__ = ["EstadoAnalisis", "PartidaController", "ProgresoAnalisis"]
+
+
+class EstadoAnalisis(Enum):
+    """Estado de la tarea de análisis de una partida."""
+
+    PENDIENTE = "pendiente"
+    EN_CURSO = "en curso"
+    TERMINADO = "terminado"
+    ERROR = "error"
+
+
+@dataclass(slots=True)
+class ProgresoAnalisis:
+    """Instantánea del avance, apta para devolver como JSON."""
+
+    estado: EstadoAnalisis = EstadoAnalisis.PENDIENTE
+    hechas: int = 0
+    total: int = 0
+    error: str | None = None
+
+    @property
+    def porcentaje(self) -> int:
+        """Avance de 0 a 100 (0 si la partida no tiene jugadas)."""
+        if self.total == 0:
+            return 100 if self.estado is EstadoAnalisis.TERMINADO else 0
+        return int(100 * self.hechas / self.total)
+
+
+class PartidaController:
+    """Casos de uso de la aplicación, independientes de Flask y de SQL."""
+
+    def __init__(
+        self,
+        storage: BaseStorage,
+        motor: Motor | None = None,
+        clasificador: Clasificador | None = None,
+        de_fen: Callable[[str], Tablero] | None = None,
+        a_fen: Callable[[Tablero], str] | None = None,
+        trabajadores: int = 2,
+        reloj: Callable[[], date] = date.today,
+    ) -> None:
+        self._storage = storage
+        self._motor = motor if motor is not None else Motor()
+        self._clasificador = (
+            clasificador if clasificador is not None else Clasificador(self._motor)
+        )
+        self._de_fen = de_fen
+        self._a_fen = a_fen
+        self._reloj = reloj
+
+        self._executor = ThreadPoolExecutor(
+            max_workers=max(1, trabajadores), thread_name_prefix="analisis"
+        )
+        self._locks: dict[int, threading.Lock] = {}
+        self._locks_guarda = threading.Lock()
+
+        self._progreso: dict[int, ProgresoAnalisis] = {}
+        self._futuros: dict[int, Future[None]] = {}
+        self._progreso_guarda = threading.Lock()
+
+    # ------------------------------------------------------------------
+    # Context manager: cierra el pool al salir del ``with``
+    # ------------------------------------------------------------------
+    def __enter__(self) -> PartidaController:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.cerrar()
+
+    def cerrar(self, esperar: bool = True) -> None:
+        """Apaga el pool de hilos (por defecto espera a que terminen)."""
+        self._executor.shutdown(wait=esperar)
+
+    # ------------------------------------------------------------------
+    # Partidas
+    # ------------------------------------------------------------------
+    def crear_partida(
+        self,
+        tablero: Tablero | None = None,
+        turno: Color = Color.BLANCO,
+    ) -> Partida:
+        """Crea y guarda una partida nueva; devuelve la entidad con su id."""
+        partida = Partida(tablero=tablero, turno=turno, fecha=self._ahora())
+        partida.id = self._storage.guardar_partida(partida)
+        return partida
+
+    def listar_partidas(self) -> list[Partida]:
+        return self._storage.listar_partidas()
+
+    def obtener_partida(self, partida_id: int) -> Partida:
+        """Carga la partida o lanza ``NoEncontradoError`` (404 en la ruta)."""
+        return self._storage.obtener_partida(partida_id)
+
+    def eliminar_partida(self, partida_id: int) -> bool:
+        """Borra la partida; devuelve si existía."""
+        with self._lock_de(partida_id):
+            return self._storage.eliminar_partida(partida_id)
+
+    def mover(
+        self,
+        partida_id: int,
+        origen: str,
+        destino: str,
+        promocion: str | None = None,
+    ) -> Jugada:
+        """Juega y guarda. Una jugada ilegal no deja la partida a medias."""
+        with self._lock_de(partida_id):
+            partida = self._storage.obtener_partida(partida_id)
+            jugada = partida.mover(origen, destino, promocion)
+            self._storage.guardar_partida(partida)
+            return jugada
+
+    def abandonar(self, partida_id: int, color: Color | None = None) -> Partida:
+        with self._lock_de(partida_id):
+            partida = self._storage.obtener_partida(partida_id)
+            partida.abandonar(color)
+            self._storage.guardar_partida(partida)
+            return partida
+
+    # ------------------------------------------------------------------
+    # Análisis en segundo plano
+    # ------------------------------------------------------------------
+    def analizar(self, partida_id: int, profundidad: int | None = None) -> ProgresoAnalisis:
+        """Lanza el análisis y responde de inmediato con el estado.
+
+        Si ya hay un análisis en curso para esa partida no se lanza otro: se
+        devuelve el que está. Eso hace la ruta idempotente ante doble clic.
+        """
+        # Cargar primero: si no existe, el 404 sale antes de lanzar nada.
+        partida = self._storage.obtener_partida(partida_id)
+
+        with self._progreso_guarda:
+            actual = self._progreso.get(partida_id)
+            if actual is not None and actual.estado is EstadoAnalisis.EN_CURSO:
+                return replace(actual)
+            self._progreso[partida_id] = ProgresoAnalisis(
+                estado=EstadoAnalisis.EN_CURSO, total=len(partida.jugadas)
+            )
+            futuro = self._executor.submit(
+                self._analizar_en_segundo_plano, partida_id, profundidad
+            )
+            self._futuros[partida_id] = futuro
+            return replace(self._progreso[partida_id])
+
+    def estado_analisis(self, partida_id: int) -> ProgresoAnalisis:
+        """Consulta el avance sin esperar al hilo de análisis."""
+        with self._progreso_guarda:
+            actual = self._progreso.get(partida_id)
+            return replace(actual) if actual is not None else ProgresoAnalisis()
+
+    def esperar_analisis(self, partida_id: int, timeout: float | None = None) -> ProgresoAnalisis:
+        """Bloquea hasta que termine el análisis (lo usan las pruebas)."""
+        with self._progreso_guarda:
+            futuro = self._futuros.get(partida_id)
+        if futuro is not None:
+            futuro.result(timeout=timeout)
+        return self.estado_analisis(partida_id)
+
+    def _analizar_en_segundo_plano(self, partida_id: int, profundidad: int | None) -> None:
+        try:
+            # El lock por partida impide que la muevan mientras se analiza.
+            with self._lock_de(partida_id):
+                partida = self._storage.obtener_partida(partida_id)
+                self._analizar_partida(partida, profundidad)
+                self._storage.guardar_partida(partida)
+            self._marcar(partida_id, EstadoAnalisis.TERMINADO)
+        except Exception as exc:  # noqa: BLE001 - se reporta al usuario, no se oculta
+            self._marcar(partida_id, EstadoAnalisis.ERROR, error=str(exc))
+
+    def _analizar_partida(self, partida: Partida, profundidad: int | None) -> None:
+        """Recorre la partida desde el inicio y completa evaluación y error."""
+        tablero = partida.tablero_inicial
+        turno = partida.turno_inicial
+        fenes = {ejercicio.fen for ejercicio in self._storage.listar_ejercicios()}
+
+        for jugada in partida.jugadas:
+            clasificacion = self._clasificador.clasificar(
+                tablero, jugada.movimiento, turno, profundidad
+            )
+            jugada.error = clasificacion.error
+
+            despues = tablero.clonar()
+            despues.aplicar(jugada.movimiento)
+            jugada.evaluacion = self._motor.evaluar(despues, Color.BLANCO)
+            if jugada.fen is None and self._a_fen is not None:
+                jugada.fen = self._a_fen(despues)
+
+            if (
+                clasificacion.tipo is TipoClasificacion.ERROR_GRAVE
+                and clasificacion.mejor_jugada is not None
+            ):
+                self._crear_ejercicio(tablero, clasificacion.mejor_jugada, fenes)
+
+            tablero = despues
+            turno = turno.contrario
+            self._avanzar(partida.id)
+
+    def _crear_ejercicio(
+        self,
+        tablero: Tablero,
+        mejor_jugada: Movimiento,
+        fenes: set[str],
+    ) -> None:
+        """Convierte un error grave en un ejercicio, sin duplicar posiciones."""
+        if self._a_fen is None:
+            raise ErrorDominio(
+                "El controlador necesita un codificador de FEN para crear ejercicios."
+            )
+        fen = self._a_fen(tablero)
+        if fen in fenes:
+            return
+        ejercicio = Ejercicio(
+            fen=fen,
+            mejor_jugada=mejor_jugada,
+            proxima_revision=self._hoy() + timedelta(days=1),
+        )
+        ejercicio.id = self._storage.guardar_ejercicio(ejercicio)
+        fenes.add(fen)
+
+    # ------------------------------------------------------------------
+    # Entrenamiento
+    # ------------------------------------------------------------------
+    def pendientes(self, hoy: date | None = None) -> list[Ejercicio]:
+        """Ejercicios que toca repasar (el mazo de hoy)."""
+        return self._storage.listar_ejercicios_pendientes(hoy if hoy is not None else self._hoy())
+
+    def responder(
+        self,
+        ejercicio_id: int,
+        movimiento: Movimiento,
+        hoy: date | None = None,
+    ) -> tuple[bool, int, Ejercicio]:
+        """Registra la respuesta a un ejercicio.
+
+        Devuelve ``(acierto, intervalo_dias, ejercicio_actualizado)``. Acierta
+        si el movimiento coincide con la mejor jugada guardada; una jugada
+        ilegal es ``RespuestaInvalidaError`` (el ejercicio no toca o el
+        movimiento no existe en esa posición).
+
+        El usuario puede fallar jugando otra jugada legal: eso no es un error
+        de entrada, es un fallo de entrenamiento y reprograma a 1 día.
+        """
+        fecha = hoy if hoy is not None else self._hoy()
+        ejercicio = self._storage.obtener_ejercicio(ejercicio_id)
+
+        if not ejercicio.toca_hoy(fecha):
+            raise RespuestaInvalidaError("Este ejercicio no toca repasar hoy.")
+        if self._de_fen is None:
+            raise ErrorDominio(
+                "El controlador necesita un decodificador de FEN para validar respuestas."
+            )
+
+        tablero = self._de_fen(ejercicio.fen)
+        if not tablero.es_legal(movimiento):
+            raise RespuestaInvalidaError(
+                f"Jugada inválida para este ejercicio: {movimiento.notacion}."
+            )
+
+        acierto = self._es_la_mejor(ejercicio, movimiento)
+        intervalo = Mazo([ejercicio]).responder(ejercicio, acierto, fecha)
+        self._storage.guardar_ejercicio(ejercicio)
+        return acierto, intervalo, ejercicio
+
+    @staticmethod
+    def _es_la_mejor(ejercicio: Ejercicio, movimiento: Movimiento) -> bool:
+        esperado = ejercicio.mejor_jugada
+        if (movimiento.origen, movimiento.destino) != (esperado.origen, esperado.destino):
+            return False
+        if esperado.promocion is not None:
+            return movimiento.promocion is esperado.promocion
+        return True
+
+    # ------------------------------------------------------------------
+    # Progreso y locks
+    # ------------------------------------------------------------------
+    def _lock_de(self, partida_id: int) -> threading.Lock:
+        """Lock por partida, creado bajo el lock global del diccionario."""
+        with self._locks_guarda:
+            lock = self._locks.get(partida_id)
+            if lock is None:
+                lock = threading.Lock()
+                self._locks[partida_id] = lock
+            return lock
+
+    def _marcar(
+        self,
+        partida_id: int,
+        estado: EstadoAnalisis,
+        error: str | None = None,
+    ) -> None:
+        with self._progreso_guarda:
+            progreso = self._progreso.get(partida_id, ProgresoAnalisis())
+            progreso.estado = estado
+            progreso.error = error
+            self._progreso[partida_id] = progreso
+
+    def _avanzar(self, partida_id: int) -> None:
+        with self._progreso_guarda:
+            progreso = self._progreso.get(partida_id)
+            if progreso is not None:
+                progreso.hechas += 1
+
+    def _hoy(self) -> date:
+        return self._reloj()
+
+    @staticmethod
+    def _ahora() -> datetime:
+        """Fecha y hora actuales; se separa para poder inyectar en pruebas."""
+        return datetime.now()
