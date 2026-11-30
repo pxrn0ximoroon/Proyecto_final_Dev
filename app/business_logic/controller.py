@@ -53,6 +53,7 @@ from app.business_logic.errors import ErrorDominio, RespuestaInvalidaError
 from app.business_logic.mazo import Mazo
 from app.business_logic.motor import Motor
 from app.business_logic.ports import BaseStorage
+from app.business_logic.progreso import ResumenProgreso, calcular_resumen
 
 __all__ = ["EstadoAnalisis", "PartidaController", "ProgresoAnalisis"]
 
@@ -331,6 +332,15 @@ class PartidaController:
     # ------------------------------------------------------------------
     # Progreso y locks
     # ------------------------------------------------------------------
+    def resumen_progreso(self) -> ResumenProgreso:
+        """Estadísticas de progreso sobre todas las partidas guardadas.
+
+        Carga las partidas del almacenamiento y delega el cálculo en
+        ``progreso.calcular_resumen``. El controlador no analiza de nuevo: usa
+        los errores que ya se guardaron al analizar.
+        """
+        return calcular_resumen(self._storage.listar_partidas())
+
     def _lock_de(self, partida_id: int) -> threading.Lock:
         """Lock por partida, creado bajo el lock global del diccionario."""
         with self._locks_guarda:

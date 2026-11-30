@@ -265,3 +265,21 @@ def test_responder_con_jugada_ilegal(crear_controlador):
         controlador.responder(
             ejercicio.id, Movimiento(pos("e4"), pos("a1")), hoy=HOY + timedelta(days=1)
         )
+
+
+# ----------------------------------------------------------------------
+# Progreso
+# ----------------------------------------------------------------------
+def test_resumen_progreso_usa_los_errores_guardados(crear_controlador):
+    controlador, _ = crear_controlador()
+    partida = partida_con_dama(controlador)
+    controlador.mover(partida.id, "e4", "f3")  # regala el alfil
+    controlador.analizar(partida.id)
+    controlador.esperar_analisis(partida.id)
+
+    resumen = controlador.resumen_progreso()
+
+    assert resumen.partidas == 1
+    assert resumen.jugadas == 1
+    assert resumen.total_errores == 1
+    assert resumen.errores_por_tipo[TipoClasificacion.ERROR_GRAVE] == 1

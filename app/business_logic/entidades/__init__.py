@@ -12,6 +12,7 @@ Por ahora se reexporta todo lo que existe. Si el paquete crece, se puede partir,
 pero mantiene un único punto de importación para el resto de capas.
 """
 
+from app.business_logic.entidades.apertura import Apertura
 from app.business_logic.entidades.color import Color
 from app.business_logic.entidades.ejercicio import Ejercicio
 from app.business_logic.entidades.jugada import ErrorJugada, Jugada, TipoClasificacion
@@ -33,6 +34,7 @@ from app.business_logic.entidades.tablero import Tablero
 
 __all__ = [
     "Alfil",
+    "Apertura",
     "Caballo",
     "Color",
     "Dama",

@@ -26,6 +26,7 @@ from __future__ import annotations
 from datetime import datetime
 from enum import Enum
 
+from app.business_logic.entidades.apertura import Apertura
 from app.business_logic.entidades.color import Color
 from app.business_logic.entidades.jugada import Jugada
 from app.business_logic.entidades.movimiento import Movimiento
@@ -100,11 +101,17 @@ class Partida:
         turno: Color = Color.BLANCO,
         fecha: datetime | None = None,
         partida_id: int | None = None,
+        apertura: Apertura | None = None,
     ) -> None:
         self.id = partida_id
         self.fecha = fecha if fecha is not None else datetime.now()
         self.tablero = tablero if tablero is not None else Tablero.posicion_inicial()
         self.turno = turno
+        if apertura is not None and not isinstance(apertura, Apertura):
+            raise ErrorDominio("La apertura de una partida debe ser una Apertura.")
+        # Apertura a la que pertenece la partida (1-N en el modelo de datos).
+        # Es opcional: una partida recién creada todavía no tiene apertura.
+        self.apertura = apertura
         self.estado = EstadoPartida.EN_CURSO
         self.ganador: Color | None = None
         self.jugadas: list[Jugada] = []
