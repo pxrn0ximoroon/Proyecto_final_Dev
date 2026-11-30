@@ -140,6 +140,20 @@ class Partida:
         """La última jugada, o ``None`` si aún no se ha jugado."""
         return self.jugadas[-1] if self.jugadas else None
 
+    @property
+    def tablero_inicial(self) -> Tablero:
+        """Copia del tablero con el que empezó la partida.
+
+        Se devuelve un clon para que el análisis (que recorre la partida desde
+        el principio) no pueda modificar la posición de partida.
+        """
+        return self._tablero_inicial.clonar()
+
+    @property
+    def turno_inicial(self) -> Color:
+        """Color que movía al empezar (normalmente blancas)."""
+        return self._turno_inicial
+
     def movimientos_disponibles(self) -> list[Movimiento]:
         """Jugadas legales del bando al que le toca (para la interfaz)."""
         return self.tablero.movimientos_legales(self.turno)
