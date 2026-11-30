@@ -140,6 +140,35 @@ def test_analizar_marca_el_error_grave_y_crea_el_ejercicio(crear_controlador):
     assert ejercicios[0].proxima_revision == HOY + timedelta(days=1)
 
 
+def test_la_jugada_guarda_el_fen_con_el_turno_del_rival(crear_controlador):
+    controlador, _ = crear_controlador()
+    partida = controlador.crear_partida()
+    controlador.mover(partida.id, "e2", "e4")
+    controlador.mover(partida.id, "e7", "e5")
+
+    controlador.analizar(partida.id)
+    controlador.esperar_analisis(partida.id)
+
+    primera, segunda = controlador.obtener_partida(partida.id).jugadas
+    assert primera.fen.split()[1] == "b"  # tras 1.e4 mueven negras
+    assert segunda.fen.split()[1] == "w"  # tras 1...e5 mueven blancas
+
+
+def test_el_ejercicio_conserva_el_turno_del_que_fallo(crear_controlador):
+    controlador, almacen = crear_controlador()
+    tablero, color = tablero_desde_fen("4k3/8/4b3/3Q4/8/8/8/4K3 b - - 0 1")
+    assert color is Color.NEGRO
+    partida = controlador.crear_partida(tablero=tablero, turno=color)
+    controlador.mover(partida.id, "e6", "f7")  # pierde la dama y el alfil
+
+    controlador.analizar(partida.id)
+    controlador.esperar_analisis(partida.id)
+
+    ejercicios = almacen.listar_ejercicios()
+    assert len(ejercicios) == 1
+    assert ejercicios[0].fen.split()[1] == "b"  # el FEN debe decir que mueven negras
+
+
 def test_analizar_no_duplica_ejercicios(crear_controlador):
     controlador, almacen = crear_controlador()
     partida = partida_con_dama(controlador)

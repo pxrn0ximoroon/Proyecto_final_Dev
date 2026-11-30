@@ -26,6 +26,11 @@ FEN: el dominio no sabe escribir FEN. El controlador recibe dos funciones
 inyectadas (``de_fen`` y ``a_fen``) que la interfaz conecta con
 ``persistence/fen_io.py``. En las pruebas se usan las de ``tests/apoyo.py``.
 Así no se amplía el contrato ``BaseStorage`` sin aprobación de los dos.
+
+``a_fen`` recibe el tablero **y el color al que le toca mover**, porque el
+turno no está en el ``Tablero`` (lo lleva la ``Partida``) y un FEN sin el turno
+correcto se lee mal: un ejercicio de una jugada de negras aparecería con las
+blancas a mover.
 """
 
 from __future__ import annotations
@@ -87,7 +92,7 @@ class PartidaController:
         motor: Motor | None = None,
         clasificador: Clasificador | None = None,
         de_fen: Callable[[str], Tablero] | None = None,
-        a_fen: Callable[[Tablero], str] | None = None,
+        a_fen: Callable[[Tablero, Color], str] | None = None,
         trabajadores: int = 2,
         reloj: Callable[[], date] = date.today,
     ) -> None:
@@ -235,13 +240,13 @@ class PartidaController:
             despues.aplicar(jugada.movimiento)
             jugada.evaluacion = self._motor.evaluar(despues, Color.BLANCO)
             if jugada.fen is None and self._a_fen is not None:
-                jugada.fen = self._a_fen(despues)
+                jugada.fen = self._a_fen(despues, turno.contrario)
 
             if (
                 clasificacion.tipo is TipoClasificacion.ERROR_GRAVE
                 and clasificacion.mejor_jugada is not None
             ):
-                self._crear_ejercicio(tablero, clasificacion.mejor_jugada, fenes)
+                self._crear_ejercicio(tablero, turno, clasificacion.mejor_jugada, fenes)
 
             tablero = despues
             turno = turno.contrario
@@ -250,6 +255,7 @@ class PartidaController:
     def _crear_ejercicio(
         self,
         tablero: Tablero,
+        turno: Color,
         mejor_jugada: Movimiento,
         fenes: set[str],
     ) -> None:
@@ -258,7 +264,7 @@ class PartidaController:
             raise ErrorDominio(
                 "El controlador necesita un codificador de FEN para crear ejercicios."
             )
-        fen = self._a_fen(tablero)
+        fen = self._a_fen(tablero, turno)
         if fen in fenes:
             return
         ejercicio = Ejercicio(
