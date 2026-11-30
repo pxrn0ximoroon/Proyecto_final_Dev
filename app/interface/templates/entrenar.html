@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "_tablero.html" import tablero_ajedrez %}
+
+{% block titulo %}Entrenar · ChessLab{% endblock %}
+
+{% block contenido %}
+  <div class="encabezado-seccion">
+    <div>
+      <h1>Entrenar</h1>
+      <p class="ayuda">
+        Ejercicios que toca repasar hoy. Acierta y el intervalo sube
+        (1 → 3 → 7 → 21 días); falla y vuelve a 1 día.
+      </p>
+    </div>
+  </div>
+
+  {% if ejercicios %}
+    <div class="rejilla-ejercicios">
+      {% for item in ejercicios %}
+        {% set ejercicio = item.ejercicio %}
+        <article class="panel ejercicio">
+          <div class="encabezado-ejercicio">
+            <h2>Ejercicio {{ ejercicio.id }}</h2>
+            <span class="etiqueta">
+              racha {{ ejercicio.racha }} · cada {{ ejercicio.intervalo_dias }} día(s)
+            </span>
+          </div>
+
+          {% if item.tablero %}
+            {{ tablero_ajedrez(item.tablero, "Posición del ejercicio " ~ ejercicio.id) }}
+          {% else %}
+            <p class="aviso">
+              No se pudo dibujar el tablero; la posición es:
+            </p>
+            <pre class="fen">{{ ejercicio.fen }}</pre>
+          {% endif %}
+
+          <form class="form-jugada" method="post"
+                action="{{ url_for('chesslab.responder_ejercicio', ejercicio_id=ejercicio.id) }}">
+            <label>Origen
+              <input name="origen" maxlength="2" pattern="[a-hA-H][1-8]" placeholder="e2" required>
+            </label>
+            <label>Destino
+              <input name="destino" maxlength="2" pattern="[a-hA-H][1-8]" placeholder="e4" required>
+            </label>
+            <label>Promoción
+              <select name="promocion">
+                <option value="">—</option>
+                <option value="Q">Dama</option>
+                <option value="R">Torre</option>
+                <option value="B">Alfil</option>
+                <option value="N">Caballo</option>
+              </select>
+            </label>
+            <button class="boton primario" type="submit">Comprobar</button>
+          </form>
+
+          <p class="ayuda">
+            Próxima revisión: {{ ejercicio.proxima_revision.isoformat() }}.
+            {% if not hay_lector_fen %}
+              (Sin lector de FEN inyectado: se muestra el texto.)
+            {% endif %}
+          </p>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="vacio">
+      No hay ejercicios pendientes hoy. Los ejercicios se crean al analizar una
+      partida con errores graves.
+    </p>
+  {% endif %}
+{% endblock %}

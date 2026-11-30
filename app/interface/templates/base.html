@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}ChessLab{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="cabecera">
+    <a class="marca" href="{{ url_for('chesslab.index') }}">♞ ChessLab</a>
+    <nav class="navegacion">
+      <a href="{{ url_for('chesslab.index') }}">Partidas</a>
+      <a href="{{ url_for('chesslab.entrenar') }}">Entrenar</a>
+    </nav>
+  </header>
+
+  <main class="contenido">
+    {% with mensajes = get_flashed_messages(with_categories=true) %}
+      {% if mensajes %}
+        <ul class="mensajes">
+          {% for categoria, mensaje in mensajes %}
+            <li class="mensaje {{ categoria }}">{{ mensaje }}</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    {% endwith %}
+
+    {% block contenido %}{% endblock %}
+  </main>
+</body>
+</html>

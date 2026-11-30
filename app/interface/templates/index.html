@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{% block titulo %}Partidas · ChessLab{% endblock %}
+
+{% block contenido %}
+  <div class="encabezado-seccion">
+    <div>
+      <h1>Partidas</h1>
+      <p class="ayuda">
+        {{ partidas|length }} partida(s) guardada(s) ·
+        {{ pendientes }} ejercicio(s) para repasar hoy.
+      </p>
+    </div>
+    <form method="post" action="{{ url_for('chesslab.crear_partida') }}">
+      <button class="boton primario" type="submit">Nueva partida</button>
+    </form>
+  </div>
+
+  {% if partidas %}
+    <table class="tabla">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Fecha</th>
+          <th>Estado</th>
+          <th>Resultado</th>
+          <th>Jugadas</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for partida in partidas %}
+          <tr>
+            <td>{{ partida.id }}</td>
+            <td>{{ partida.fecha.strftime("%Y-%m-%d %H:%M") }}</td>
+            <td>{{ partida.estado.value }}</td>
+            <td><code>{{ partida.resultado }}</code></td>
+            <td>{{ partida.jugadas|length }}</td>
+            <td>
+              <a class="boton" href="{{ url_for('chesslab.ver_partida', partida_id=partida.id) }}">
+                Ver
+              </a>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="vacio">Todavía no hay partidas. Crea la primera para empezar.</p>
+  {% endif %}
+{% endblock %}

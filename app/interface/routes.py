@@ -1,0 +1,282 @@
+"""Rutas Flask de ChessLab.
+
+La interfaz solo **valida y delega**: no mueve piezas, no analiza y no escribe
+en la base por su cuenta. Todo pasa por ``PartidaController``, que se guarda en
+``app.extensions`` al construir la aplicación (ver ``app/interface/app.py``).
+
+Convención de respuestas:
+
+- Formulario HTML: ``POST`` correcto redirige con ``303`` (patrón
+  *POST/Redirect/GET*; recargar no repite la jugada) y los errores se renderizan
+  con el ``errorhandler`` global.
+- Petición JSON (``Accept: application/json`` o cuerpo JSON): se responde JSON.
+  Así la misma ruta sirve para las plantillas y para el sondeo del análisis.
+"""
+
+from __future__ import annotations
+
+from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, url_for
+
+from app.business_logic.controller import PartidaController, ProgresoAnalisis
+from app.business_logic.entidades.ejercicio import Ejercicio
+from app.business_logic.entidades.jugada import Jugada
+from app.business_logic.entidades.partida import Partida
+from app.business_logic.errors import ErrorDominio, NoEncontradoError
+
+from . import validation
+from .tablero import tablero_para_plantilla
+
+__all__ = ["bp"]
+
+bp = Blueprint("chesslab", __name__)
+
+
+# ----------------------------------------------------------------------
+# Acceso al controlador y utilidades
+# ----------------------------------------------------------------------
+def _controlador() -> PartidaController:
+    """El controlador inyectado por ``crear_app``."""
+    return current_app.extensions["chesslab_controlador"]
+
+
+def _leer_fen():
+    """Lector de FEN opcional, inyectado por ``crear_app``.
+
+    Solo se usa para dibujar el tablero de un ejercicio. El controlador tiene
+    su propio decodificador; este es independiente para no obligar a la
+    interfaz a importar ``persistence``.
+    """
+    return current_app.extensions.get("chesslab_leer_fen")
+
+
+def _partida(partida_id: int) -> Partida:
+    """Carga la partida o lanza ``NoEncontradoError`` (404)."""
+    return _controlador().obtener_partida(partida_id)
+
+
+def _ir_a_partida(partida_id: int):
+    return redirect(
+        url_for("chesslab.ver_partida", partida_id=partida_id), code=303
+    )
+
+
+def _datos() -> dict[str, object]:
+    """Campos del formulario o del cuerpo JSON, sin distinguir el origen."""
+    if request.is_json:
+        datos = request.get_json(silent=True)
+        return datos if isinstance(datos, dict) else {}
+    return request.form  # type: ignore[return-value]
+
+
+def _quiere_json() -> bool:
+    """True si el cliente pidió JSON (API, sondeo o fetch)."""
+    return request.is_json or request.accept_mimetypes.best == "application/json"
+
+
+def _progreso_json(progreso: ProgresoAnalisis) -> dict[str, object]:
+    return {
+        "estado": progreso.estado.value,
+        "hechas": progreso.hechas,
+        "total": progreso.total,
+        "porcentaje": progreso.porcentaje,
+        "error": progreso.error,
+    }
+
+
+def _jugada_json(jugada: Jugada) -> dict[str, object]:
+    return {
+        "numero": jugada.numero,
+        "color": jugada.color.value,
+        "san": jugada.san,
+        "origen": jugada.movimiento.origen.notacion,
+        "destino": jugada.movimiento.destino.notacion,
+        "promocion": (
+            jugada.movimiento.promocion.LETRA
+            if jugada.movimiento.promocion is not None
+            else None
+        ),
+        "evaluacion": jugada.evaluacion,
+        "error": (
+            {
+                "tipo": jugada.error.tipo.value,
+                "perdida": jugada.error.perdida,
+            }
+            if jugada.error is not None
+            else None
+        ),
+    }
+
+
+def _ejercicio_json(ejercicio: Ejercicio) -> dict[str, object]:
+    return {
+        "id": ejercicio.id,
+        "fen": ejercicio.fen,
+        "mejor_jugada": ejercicio.mejor_jugada.notacion,
+        "indice_intervalo": ejercicio.indice_intervalo,
+        "intervalo_dias": ejercicio.intervalo_dias,
+        "proxima_revision": ejercicio.proxima_revision.isoformat(),
+        "racha": ejercicio.racha,
+    }
+
+
+# ----------------------------------------------------------------------
+# Partidas
+# ----------------------------------------------------------------------
+@bp.get("/")
+def index():
+    """Listado de partidas, de la más reciente a la más antigua."""
+    controlador = _controlador()
+    return render_template(
+        "index.html",
+        partidas=controlador.listar_partidas(),
+        pendientes=len(controlador.pendientes()),
+    )
+
+
+@bp.post("/partidas")
+def crear_partida():
+    """Crea una partida desde la posición inicial y va a verla."""
+    partida = _controlador().crear_partida()
+    if _quiere_json():
+        return jsonify(id=partida.id, estado=partida.estado.value), 201
+    flash("Partida creada. Juegan las blancas.", "ok")
+    return _ir_a_partida(partida.id)
+
+
+@bp.get("/partidas/<int:partida_id>")
+def ver_partida(partida_id: int):
+    """Tablero, historial, jugadas legales y estado del análisis."""
+    partida = _partida(partida_id)
+    ultima = partida.ultima_jugada
+    return render_template(
+        "partida.html",
+        partida=partida,
+        tablero=tablero_para_plantilla(
+            partida.tablero,
+            partida.turno,
+            ultima.movimiento if ultima is not None else None,
+        ),
+        progreso=_controlador().estado_analisis(partida_id),
+        movimientos=partida.movimientos_disponibles(),
+    )
+
+
+@bp.post("/partidas/<int:partida_id>/mover")
+def mover(partida_id: int):
+    """Aplica una jugada; una ilegal devuelve 400 sin tocar la partida."""
+    datos = _datos()
+    origen = validation.casilla(datos.get("origen"), "Casilla de origen")
+    destino = validation.casilla(datos.get("destino"), "Casilla de destino")
+    promocion = validation.promocion(datos.get("promocion"))
+
+    jugada = _controlador().mover(partida_id, origen, destino, promocion)
+    if _quiere_json():
+        return jsonify(jugada=_jugada_json(jugada)), 200
+    flash(f"Jugada {jugada.san}.", "ok")
+    return _ir_a_partida(partida_id)
+
+
+@bp.post("/partidas/<int:partida_id>/abandonar")
+def abandonar(partida_id: int):
+    """Abandona la partida (por defecto, el bando al que le toca mover)."""
+    color = validation.color_opcional(_datos().get("color"))
+    partida = _controlador().abandonar(partida_id, color)
+    if _quiere_json():
+        return jsonify(
+            estado=partida.estado.value,
+            resultado=partida.resultado,
+            ganador=partida.ganador.value if partida.ganador is not None else None,
+        ), 200
+    flash("Partida abandonada.", "ok")
+    return _ir_a_partida(partida_id)
+
+
+@bp.post("/partidas/<int:partida_id>/analizar")
+def analizar(partida_id: int):
+    """Lanza el análisis en segundo plano y responde sin esperar a que acabe."""
+    progreso = _controlador().analizar(partida_id)
+    if _quiere_json():
+        return jsonify(_progreso_json(progreso)), 202
+    flash("Análisis lanzado. Actualiza para ver el avance.", "ok")
+    return _ir_a_partida(partida_id)
+
+
+@bp.get("/partidas/<int:partida_id>/analisis")
+def estado_analisis(partida_id: int):
+    """Progreso del análisis en JSON (lo consulta la vista mientras corre)."""
+    _partida(partida_id)  # 404 si la partida no existe
+    progreso = _controlador().estado_analisis(partida_id)
+    return jsonify(_progreso_json(progreso))
+
+
+@bp.post("/partidas/<int:partida_id>/eliminar")
+def eliminar(partida_id: int):
+    """Borra la partida; si ya no estaba, 404."""
+    if not _controlador().eliminar_partida(partida_id):
+        raise NoEncontradoError(f"No existe la partida {partida_id}.")
+    if _quiere_json():
+        return jsonify(eliminada=True, id=partida_id), 200
+    flash("Partida eliminada.", "ok")
+    return redirect(url_for("chesslab.index"), code=303)
+
+
+# ----------------------------------------------------------------------
+# Entrenamiento
+# ----------------------------------------------------------------------
+@bp.get("/entrenar")
+def entrenar():
+    """Ejercicios que tocan repasar hoy, con su tablero si se puede leer."""
+    pendientes = _controlador().pendientes()
+    leer = _leer_fen()
+    ejercicios = []
+
+    for ejercicio in pendientes:
+        tablero = None
+        if leer is not None:
+            try:
+                posicion, turno = leer(ejercicio.fen)
+            except ErrorDominio:
+                # Un FEN guardado mal no debe tumbar toda la página: se muestra
+                # el texto y se deja el resto del mazo utilizable.
+                tablero = None
+            else:
+                tablero = tablero_para_plantilla(posicion, turno)
+        ejercicios.append({"ejercicio": ejercicio, "tablero": tablero})
+
+    return render_template(
+        "entrenar.html",
+        ejercicios=ejercicios,
+        hay_lector_fen=leer is not None,
+    )
+
+
+@bp.post("/entrenar/<int:ejercicio_id>")
+def responder_ejercicio(ejercicio_id: int):
+    """Registra la respuesta de un ejercicio y reprograma su repaso."""
+    datos = _datos()
+    intento = validation.movimiento(
+        datos.get("origen"),
+        datos.get("destino"),
+        datos.get("promocion"),
+    )
+    acierto, intervalo, ejercicio = _controlador().responder(ejercicio_id, intento)
+
+    if _quiere_json():
+        return jsonify(
+            acierto=acierto,
+            intervalo_dias=intervalo,
+            ejercicio=_ejercicio_json(ejercicio),
+        ), 200
+
+    if acierto:
+        flash(
+            f"Correcto. Próximo repaso en {intervalo} día(s).",
+            "ok",
+        )
+    else:
+        flash(
+            f"Fallaste. La mejor jugada era {ejercicio.mejor_jugada.notacion}. "
+            f"Vuelve a repasarlo en {intervalo} día(s).",
+            "error",
+        )
+    return redirect(url_for("chesslab.entrenar"), code=303)

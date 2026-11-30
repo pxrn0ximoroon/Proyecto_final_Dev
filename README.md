@@ -29,7 +29,12 @@ interface  ->  business_logic  <-  persistence
 ```powershell
 pip install -r requirements.txt
 python -m pytest
+python main.py        # interfaz en http://127.0.0.1:5000
 ```
+
+`main.py` usa hoy `MemoriaStorage` (los datos se pierden al reiniciar) porque
+`SQLiteStorage` espera la entidad `Apertura`. La interfaz, el controlador y el
+análisis en segundo plano ya funcionan completos.
 
 ## Estado
 

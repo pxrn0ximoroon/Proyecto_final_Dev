@@ -1,0 +1,22 @@
+{# Dibuja la estructura que prepara app/interface/tablero.py. #}
+{% macro tablero_ajedrez(t, etiqueta="Tablero de ajedrez") %}
+<div class="tablero" role="grid" aria-label="{{ etiqueta }}">
+  {% for fila in t.filas %}
+    <div class="fila" role="row">
+      {% for celda in fila %}
+        <div
+          class="casilla {{ 'oscura' if celda.oscura else 'clara' }}{% if celda.resaltada %} resaltada{% endif %}"
+          role="gridcell"
+          data-casilla="{{ celda.notacion }}"
+          title="{{ celda.notacion }}"
+        >
+          <span class="pieza {{ celda.color_pieza or '' }}">{{ celda.pieza }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endfor %}
+</div>
+<p class="turno">
+  Juegan las {{ t.turno.nombre_legible }}{% if t.en_jaque %} · <strong>¡Jaque!</strong>{% endif %}
+</p>
+{% endmacro %}

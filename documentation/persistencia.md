@@ -12,9 +12,11 @@ esquema y lo que sigue bloqueado por la entidad `Apertura` y por el controlador.
 | `app/persistence/mappers.py` | Conversión `Partida`/`Jugada`/`ErrorJugada`/`Ejercicio` ↔ modelos ORM. |
 | `app/persistence/partidas.py` | Repositorio SQLite de partidas (insertar, actualizar, obtener, listar, eliminar). |
 | `app/persistence/ejercicios.py` | Repositorio SQLite de ejercicios (upsert, lectura y repasos pendientes). |
+| `app/persistence/memoria.py` | `MemoriaStorage`: adaptador completo en memoria para desarrollo y demo. |
 
 `SQLiteStorage` y `JsonStorage` completos todavía no existen: dependen de
-`Apertura` y `PartidaController`. `Ejercicio` ya está resuelto.
+`Apertura`. `PartidaController` ya llegó en `origin/feat/motor`, así que la
+interfaz está construida y `main.py` corre con `MemoriaStorage` mientras tanto.
 
 ## Esquema
 
@@ -116,15 +118,16 @@ entorno principal.
 ## Pendientes para Andres
 
 1. `Apertura` para completar `SQLiteStorage` y `JsonStorage` (`Ejercicio` ya
-   está cubierto).
+   está cubierto). Es el bloqueo principal.
 2. `Partida.apertura_id` (o la relación que prefiera) para guardar la apertura.
-3. Firmas públicas de `PartidaController` para construir las rutas Flask.
-4. Decisión sobre `FenCodec`: ¿puerto en `ports.py` o utilidad de dominio?
-5. Esquema del CSV de importación (columnas y obligatoriedad).
-6. Cambiar `SQLAlchemy==2.1.9` a `2.0.x` en `requirements.txt` y README.
-7. `main.py`. El registro de sesión ya está en `documentation/ia_log.md`.
-8. Contador de jugada completa en `Partida` si se quieren conservar FEN que
+3. Decisión sobre `FenCodec`: ¿puerto en `ports.py` o utilidad de dominio?
+4. Esquema del CSV de importación (columnas y obligatoriedad).
+5. Cambiar `SQLAlchemy==2.1.9` a `2.0.x` en `requirements.txt` y README.
+6. Contador de jugada completa en `Partida` si se quieren conservar FEN que
    empiezan en el movimiento 20; hoy `Partida.mover` numera desde 1.
-9. `Ejercicio` no tiene `apertura_id`: si las estadísticas “por apertura” de
+7. `Ejercicio` no tiene `apertura_id`: si las estadísticas “por apertura” de
    `ports.py` se calculan desde los ejercicios, hay que decidir si se agrega el
    campo o si se deriva de las partidas.
+
+`PartidaController` ya está resuelto en `origin/feat/motor`; la interfaz y
+`main.py` de desarrollo se construyeron sobre él.

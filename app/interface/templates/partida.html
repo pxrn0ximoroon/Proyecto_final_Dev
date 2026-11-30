@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+{% from "_tablero.html" import tablero_ajedrez %}
+
+{% block titulo %}Partida {{ partida.id }} · ChessLab{% endblock %}
+
+{% block contenido %}
+  <div class="encabezado-seccion">
+    <div>
+      <h1>Partida {{ partida.id }}</h1>
+      <p class="ayuda">
+        {{ partida.fecha.strftime("%Y-%m-%d %H:%M") }} ·
+        {{ partida.estado.value }} · resultado <code>{{ partida.resultado }}</code>
+      </p>
+    </div>
+    <form method="post" action="{{ url_for('chesslab.eliminar', partida_id=partida.id) }}"
+          onsubmit="return confirm('¿Eliminar la partida {{ partida.id }}?');">
+      <button class="boton peligro" type="submit">Eliminar</button>
+    </form>
+  </div>
+
+  <div class="dos-columnas">
+    <section class="panel">
+      {{ tablero_ajedrez(tablero, "Tablero de la partida " ~ partida.id) }}
+
+      {% if not partida.esta_terminada %}
+        <form class="form-jugada" method="post"
+              action="{{ url_for('chesslab.mover', partida_id=partida.id) }}">
+          <label>Origen
+            <input name="origen" maxlength="2" pattern="[a-hA-H][1-8]" placeholder="e2" required>
+          </label>
+          <label>Destino
+            <input name="destino" maxlength="2" pattern="[a-hA-H][1-8]" placeholder="e4" required>
+          </label>
+          <label>Promoción
+            <select name="promocion">
+              <option value="">—</option>
+              <option value="Q">Dama</option>
+              <option value="R">Torre</option>
+              <option value="B">Alfil</option>
+              <option value="N">Caballo</option>
+            </select>
+          </label>
+          <button class="boton primario" type="submit">Mover</button>
+        </form>
+
+        <details class="movimientos-legales">
+          <summary>{{ movimientos|length }} jugada(s) legal(es)</summary>
+          <div class="rejilla-movimientos">
+            {% for mov in movimientos %}
+              <form method="post" action="{{ url_for('chesslab.mover', partida_id=partida.id) }}">
+                <input type="hidden" name="origen" value="{{ mov.origen.notacion }}">
+                <input type="hidden" name="destino" value="{{ mov.destino.notacion }}">
+                {% if mov.promocion %}
+                  <input type="hidden" name="promocion" value="{{ mov.promocion.LETRA }}">
+                {% endif %}
+                <button class="boton jugada" type="submit">{{ mov.notacion }}</button>
+              </form>
+            {% endfor %}
+          </div>
+        </details>
+      {% else %}
+        <p class="aviso">
+          La partida terminó ({{ partida.estado.value }}).
+          {% if partida.ganador %}Ganaron las {{ partida.ganador.nombre_legible }}.{% endif %}
+        </p>
+      {% endif %}
+
+      {% if not partida.esta_terminada %}
+        <form class="form-abandonar" method="post"
+              action="{{ url_for('chesslab.abandonar', partida_id=partida.id) }}">
+          <label>Abandona
+            <select name="color">
+              <option value="">Quien mueve</option>
+              <option value="blanco">Blancas</option>
+              <option value="negro">Negras</option>
+            </select>
+          </label>
+          <button class="boton" type="submit">Abandonar</button>
+        </form>
+      {% endif %}
+    </section>
+
+    <section class="panel">
+      <h2>Análisis</h2>
+      <div id="analisis"
+           data-url="{{ url_for('chesslab.estado_analisis', partida_id=partida.id) }}"
+           data-estado="{{ progreso.estado.value }}">
+        <p class="progreso-texto">
+          {{ progreso.estado.value }}: {{ progreso.hechas }}/{{ progreso.total }}
+          ({{ progreso.porcentaje }}%)
+        </p>
+        <div class="barra-fondo">
+          <div class="barra" style="width: {{ progreso.porcentaje }}%"></div>
+        </div>
+        {% if progreso.error %}
+          <p class="mensaje error">{{ progreso.error }}</p>
+        {% endif %}
+      </div>
+      <form method="post" action="{{ url_for('chesslab.analizar', partida_id=partida.id) }}">
+        <button class="boton primario" type="submit">Analizar partida</button>
+      </form>
+      <p class="ayuda">
+        El análisis corre en segundo plano: la página no se queda esperando.
+        Esta vista se actualiza sola mientras avanza.
+      </p>
+    </section>
+  </div>
+
+  <section class="panel">
+    <h2>Historial</h2>
+    {% if partida.jugadas %}
+      <table class="tabla">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Color</th>
+            <th>Jugada</th>
+            <th>Evaluación</th>
+            <th>Error</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for jugada in partida.jugadas %}
+            <tr>
+              <td>{{ jugada.numero }}</td>
+              <td>{{ jugada.color.nombre_legible }}</td>
+              <td><code>{{ jugada.san }}</code> <span class="ayuda">{{ jugada.movimiento.notacion }}</span></td>
+              <td>{{ jugada.evaluacion if jugada.evaluacion is not none else "—" }}</td>
+              <td>
+                {% if jugada.error %}
+                  <span class="etiqueta error">{{ jugada.error.tipo.nombre_legible }}</span>
+                  <span class="ayuda">−{{ jugada.error.perdida }}</span>
+                {% else %}
+                  —
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="vacio">Todavía no se ha jugado nada.</p>
+    {% endif %}
+  </section>
+
+  {% if progreso.estado.value == "en curso" %}
+    <script>
+      (function () {
+        "use strict";
+        const caja = document.getElementById("analisis");
+        if (!caja) return;
+        const url = caja.dataset.url;
+        const barra = caja.querySelector(".barra");
+        const texto = caja.querySelector(".progreso-texto");
+
+        const temporizador = setInterval(async function () {
+          try {
+            const respuesta = await fetch(url, { headers: { "Accept": "application/json" } });
+            if (!respuesta.ok) return;
+            const progreso = await respuesta.json();
+            caja.dataset.estado = progreso.estado;
+            barra.style.width = progreso.porcentaje + "%";
+            texto.textContent = progreso.estado + ": " + progreso.hechas + "/" +
+              progreso.total + " (" + progreso.porcentaje + "%)";
+            if (progreso.estado === "terminado" || progreso.estado === "error") {
+              clearInterval(temporizador);
+              if (progreso.estado === "terminado") location.reload();
+            }
+          } catch (error) {
+            clearInterval(temporizador);
+          }
+        }, 1000);
+      })();
+    </script>
+  {% endif %}
+{% endblock %}

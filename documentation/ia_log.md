@@ -100,3 +100,92 @@ este archivo después de cada commit.
   con 370 tests en verde (93 de persistencia con SQLAlchemy 2.0.58).
 - Siguiente paso: pushear la rama y, cuando Andres entregue `Apertura` y
   `PartidaController`, completar adaptadores e interfaz.
+
+## 2026-11-30 — Controlador integrado e interfaz Flask
+
+Rama: `feat/persistencia-ejercicios`. Se integró `origin/feat/motor`
+(`de794cf`) con merge `7662a5b`; no se modificó ningún archivo de
+`business_logic/` por nuestra parte.
+
+### Cambios
+
+- `app/interface/__init__.py`, `app.py`, `routes.py`, `validation.py` y
+  `tablero.py`: fábrica Flask, rutas de partidas y entrenamiento, validación de
+  casillas/promoción/color y conversión del tablero a celdas para Jinja.
+- `app/interface/templates/`: `base.html`, `index.html`, `partida.html`,
+  `entrenar.html`, `error.html` y el macro `_tablero.html`.
+- `app/interface/static/style.css`: tablero, formularios, tablas y panel de
+  análisis.
+- `app/persistence/memoria.py`: `MemoriaStorage`, adaptador completo en memoria
+  con el mismo contrato que `BaseStorage` (upsert, copias profundas, orden de
+  listados y `NoEncontradoError`).
+- `main.py`: arma `MemoriaStorage` + `PartidaController` + `crear_app` e inyecta
+  `leer_fen` / `escribir_fen` de `persistence/fen_io.py`.
+- `tests/test_interface_routes.py` (18 pruebas) y
+  `tests/test_persistence_memoria.py` (11 pruebas).
+- `documentation/interfaz.md`: rutas, errores, validación y pendientes.
+  `documentation/persistencia.md` y `README.md` actualizados.
+
+### Decisiones
+
+- Los `POST` de formulario responden `303` (POST/Redirect/GET); las peticiones
+  con `Accept: application/json` o cuerpo JSON reciben JSON en la misma ruta.
+- El controlador se inyecta en `crear_app`; la interfaz no importa SQLAlchemy
+  ni `persistence`. `leer_fen` es opcional y solo se usa para dibujar
+  ejercicios.
+- `MemoriaStorage` no es un *stub* de `SQLiteStorage`: cumple el puerto para que
+  el flujo completo sea ejecutable y probable. No sustituye la entrega con
+  SQLite.
+- No se añadió CSRF ni autenticación: no hay dependencias nuevas y el alcance
+  actual no lo pedía. Queda anotado como pendiente.
+
+### Verificación
+
+- `python -m pytest -q`: **419 passed** (32.97 s).
+- Pruebas nuevas: **29 passed**.
+- Humo de `main.py` con `test_client`: `GET /` 200, `POST /partidas` 303,
+  `GET /entrenar` 200.
+- Entorno: Python 3.12.10, Flask 3.1.3, SQLAlchemy 2.1.9, pytest 9.2.0.
+
+### Desbloqueado
+
+- Interfaz Flask completa sobre `PartidaController`.
+- Análisis en segundo plano visible desde la web (sondeo JSON).
+- Entrenamiento con repaso espaciado (listar, acertar, fallar).
+- Aplicación ejecutable con `python main.py` usando `MemoriaStorage`.
+
+### Bloqueos restantes
+
+- `Apertura` no existe: impide `SQLiteStorage`, `JsonStorage`, el mapper de
+  aperturas y el `main.py` de producción.
+- `Partida.apertura_id` no existe: el repositorio acepta `apertura_id` aparte.
+- `FenCodec` sigue sin dueño definido.
+- CSV sin esquema.
+- `requirements.txt` sigue fijando SQLAlchemy 2.1.9 aunque el objetivo es 2.0.x.
+
+### Lo que debe entregar Andres para desbloquear el resto
+
+1. `app/business_logic/entidades/apertura.py` con `eco`, `nombre`, `padre_id` (o
+   `padre_eco`) e `id`, exportada en `entidades/__init__.py`. Con eso se
+   completan `SQLiteStorage`, `JsonStorage`, el mapper de aperturas y las
+   pruebas end-to-end.
+2. `Partida.apertura_id` (o la relación que prefiera) para que el repositorio
+   guarde la apertura sin parámetro aparte.
+3. Decisión sobre `FenCodec`: si sube a `ports.py`, la interfaz deja de inyectar
+   `leer_fen`/`a_fen` desde `main.py`.
+4. Esquema del CSV de importación (cabeceras y campos obligatorios).
+5. Confirmación para cambiar `requirements.txt` y `README.md` a SQLAlchemy 2.0.x.
+
+## REGISTRO IA
+
+- Fecha: 2026-11-30
+- Responsable: Alejandro (capas `persistence/` e `interface/`)
+- Merge de `origin/feat/motor` (`de794cf`) en `feat/persistencia-ejercicios`
+  mediante `7662a5b`; sin cambios propios en `business_logic/`.
+- Trabajo nuevo: interfaz Flask completa, `MemoriaStorage`, `main.py` de
+  desarrollo y 29 pruebas nuevas.
+- Verificación: **419 passed**; humo de `main.py` correcto.
+- Desbloqueado: rutas de partidas, análisis asíncrono visible y entrenamiento.
+- Bloqueado: `Apertura`, `Partida.apertura_id`, `FenCodec`, CSV y pin de
+  SQLAlchemy.
+- Sin pushes nuevos; el trabajo queda en el árbol local a la espera de revisión.
