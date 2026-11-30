@@ -1,9 +1,9 @@
 """Repositorio SQLite de partidas.
 
 Es la parte de ``SQLiteStorage`` que ya se puede implementar: las entidades
-``Partida``, ``Jugada`` y ``ErrorJugada`` existen. ``Ejercicio`` y ``Apertura``
-todavía no, así que el adaptador completo de ``BaseStorage`` esperará a que
-Andres las añada; mientras tanto, este repositorio se prueba solo.
+``Partida``, ``Jugada`` y ``ErrorJugada`` existen. ``Ejercicio`` ya está en la
+rama del motor y tiene su propio repositorio; ``Apertura`` todavía no, así que
+el adaptador completo de ``BaseStorage`` esperará a que Andres la añada.
 
 Semántica del *upsert* (la que necesita el contrato de ``ports.py``):
 

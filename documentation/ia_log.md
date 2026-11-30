@@ -42,11 +42,52 @@ está rebaseada sobre `origin/feat/entidades` (`5327cc0`, árbol idéntico al de
 
 ### Bloqueos
 
-- `Apertura` y `Ejercicio` no existen en `business_logic/entidades/`: impiden
-  completar `SQLiteStorage` / `JsonStorage` y los mapeadores asociados.
+- `Apertura` no existe en `business_logic/entidades/`: impide completar
+  `SQLiteStorage` / `JsonStorage`. `Ejercicio` ya llegó en `origin/feat/motor`
+  y quedó cubierto en la entrada siguiente.
 - `PartidaController` no existe: impide las rutas de `interface/` y `main.py`.
 - Sin esquema de CSV no se puede implementar `csv_io.py` sin inventar columnas.
 - `FenCodec`, `Partida.apertura_id` y el pin de SQLAlchemy requieren acuerdo.
+
+## 2026-11-29 — Persistencia de ejercicios
+
+Rama: `feat/persistencia-ejercicios`, creada desde `feat/persistencia-modelos`
+con `origin/feat/motor` integrado por merge (`92b2596`, `1552b64`). No se tocó
+ningún archivo de `business_logic`: los cambios propios son solo de
+`persistence/`, `tests/` y `documentation/`.
+
+### Cambios
+
+- `app/persistence/mappers.py`: `datos_de_ejercicio`, `ejercicio_a_modelo`,
+  `ejercicio_desde_modelo` y un parser privado de notación de coordenadas.
+  La mejor jugada se guarda como `e2-e4` / `e7-e8=Q`, no como SAN, porque
+  `Ejercicio` no guarda tablero. Los datos corruptos en la base se traducen a
+  `ErrorDominio`, sin dejar escapar `TypeError` de `__post_init__`.
+- `app/persistence/ejercicios.py`: `EjercicioRepositorio` con upsert, obtención,
+  listado y `listar_pendientes(hasta)` ordenado igual que `Mazo.pendientes`.
+- `tests/test_persistence_ejercicios.py`: 25 pruebas de mapeador y repositorio.
+- `documentation/persistencia.md`: nuevo esquema de ejercicios y semántica del
+  repositorio.
+
+### Verificación
+
+- Antes de escribir código, tras el merge: **345 passed**.
+- Suite completa final: **370 passed**.
+- Subconjunto de persistencia con SQLAlchemy **2.0.58**: **93 passed**.
+
+### Estado
+
+Rama `feat/persistencia-ejercicios` lista para push en `origin` y `grupo8`.
+El hash queda registrado en el historial de Git para no tener que reescribir
+este archivo después de cada commit.
+
+### Bloqueos que siguen
+
+- `Apertura` para cerrar `SQLiteStorage` y `JsonStorage`.
+- `PartidaController` para `interface/` y `main.py`.
+- Esquema de CSV y decisión de `FenCodec`.
+- `ejercicios.apertura_id`: `Ejercicio` no lo tiene; hay que decidir si las
+  estadísticas por apertura se derivan de partidas o se agrega el campo.
 
 ## REGISTRO IA
 
@@ -54,6 +95,8 @@ está rebaseada sobre `origin/feat/entidades` (`5327cc0`, árbol idéntico al de
 - Responsable: Alejandro (capas `persistence/` e `interface/`)
 - Se terminó todo lo implementable sin tocar `business_logic/` ni los contratos
   congelados (`ports.py`, `errors.py`).
-- Commit: `afc1855`, pusheado a `origin/feat/persistencia-modelos`.
-- Siguiente paso: revisión de PR y, cuando Andres entregue las entidades
-  faltantes, completar los adaptadores y la interfaz.
+- Commit anterior: `afc1855`, pusheado a `origin/feat/persistencia-modelos`.
+- Trabajo nuevo: persistencia de ejercicios en `feat/persistencia-ejercicios`,
+  con 370 tests en verde (93 de persistencia con SQLAlchemy 2.0.58).
+- Siguiente paso: pushear la rama y, cuando Andres entregue `Apertura` y
+  `PartidaController`, completar adaptadores e interfaz.

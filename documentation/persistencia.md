@@ -1,7 +1,7 @@
 # Capa de persistencia
 
 Documento de trabajo de Alejandro. Describe lo implementado, las decisiones de
-esquema y lo que sigue bloqueado por entidades que aún no existen.
+esquema y lo que sigue bloqueado por la entidad `Apertura` y por el controlador.
 
 ## Módulos
 
@@ -9,11 +9,12 @@ esquema y lo que sigue bloqueado por entidades que aún no existen.
 |---|---|
 | `app/persistence/models.py` | Tablas SQLAlchemy 2.0: aperturas, partidas, jugadas, errores y ejercicios. |
 | `app/persistence/fen_io.py` | `leer_fen` / `escribir_fen` entre texto FEN y `Tablero` + `Color`. |
-| `app/persistence/mappers.py` | Conversión `Partida`/`Jugada`/`ErrorJugada` ↔ modelos ORM. |
+| `app/persistence/mappers.py` | Conversión `Partida`/`Jugada`/`ErrorJugada`/`Ejercicio` ↔ modelos ORM. |
 | `app/persistence/partidas.py` | Repositorio SQLite de partidas (insertar, actualizar, obtener, listar, eliminar). |
+| `app/persistence/ejercicios.py` | Repositorio SQLite de ejercicios (upsert, lectura y repasos pendientes). |
 
 `SQLiteStorage` y `JsonStorage` completos todavía no existen: dependen de
-`Ejercicio`, `Apertura` y `PartidaController`.
+`Apertura` y `PartidaController`. `Ejercicio` ya está resuelto.
 
 ## Esquema
 
@@ -46,10 +47,23 @@ esquema y lo que sigue bloqueado por entidades que aún no existen.
   guarda como error.
 - `perdida >= 0`, en centipeones.
 
-### `aperturas` y `ejercicios`
+### `ejercicios`
 
-Modeladas con el esquema del enunciado, pero sin conversión a dominio hasta que
-Andres cree `Apertura` y `Ejercicio`. No se inventan sus contratos.
+`id`, `fen`, `mejor_jugada`, `indice_intervalo`, `proxima_revision`, `racha`.
+
+- `mejor_jugada` se guarda en notación de coordenadas (`e2-e4`, `e7-e8=Q`) y no
+  en SAN: `Ejercicio` no guarda tablero, así que no hay contexto para generar
+  SAN ni para volver a parsearlo.
+- `indice_intervalo` es la posición en la escalera `(1, 3, 7, 21)` días, no el
+  número de días.
+- Restricciones: `0 <= indice_intervalo <= 3` y `racha >= 0`.
+
+La entidad `Ejercicio` ya existe en `business_logic` y tiene mapeador propio.
+
+### `aperturas`
+
+Modelada con el esquema del enunciado, pero sin conversión a dominio hasta que
+Andres cree `Apertura`. No se inventa su contrato.
 
 ## FEN
 
@@ -77,6 +91,16 @@ Andres cree `Apertura` y `Ejercicio`. No se inventan sus contratos.
    actual". Cuando `Partida` tenga `apertura_id`, se usará el valor de la
    entidad.
 
+## *Upsert* de ejercicios
+
+`EjercicioRepositorio` sigue la misma regla: id nulo inserta y asigna el id; id
+existente actualiza; id inexistente lanza `NoEncontradoError`.
+
+`listar_pendientes(hasta)` filtra por `proxima_revision <= hasta` y ordena por
+`proxima_revision`, `indice_intervalo` e `id`. Ese orden coincide con
+`Mazo.pendientes`: primero lo más atrasado y, si empatan, lo que menos se ha
+repasado. El `id` solo desempata para que la consulta sea determinista.
+
 ## Pruebas
 
 ```powershell
@@ -84,13 +108,15 @@ python -m pytest -q
 ```
 
 Cobertura nueva: `tests/test_fen_io.py`, `tests/test_persistence_models.py`,
-`tests/test_persistence_mappers.py` y `tests/test_persistence_partidas.py`.
-También se ejecutaron las pruebas de persistencia con SQLAlchemy 2.0.58 en un
-entorno temporal, además del 2.1.9 del entorno principal.
+`tests/test_persistence_mappers.py`, `tests/test_persistence_partidas.py` y
+`tests/test_persistence_ejercicios.py`. También se ejecutaron las pruebas de
+persistencia con SQLAlchemy 2.0.58 en un entorno temporal, además del 2.1.9 del
+entorno principal.
 
 ## Pendientes para Andres
 
-1. `Apertura` y `Ejercicio` para completar `SQLiteStorage` y `JsonStorage`.
+1. `Apertura` para completar `SQLiteStorage` y `JsonStorage` (`Ejercicio` ya
+   está cubierto).
 2. `Partida.apertura_id` (o la relación que prefiera) para guardar la apertura.
 3. Firmas públicas de `PartidaController` para construir las rutas Flask.
 4. Decisión sobre `FenCodec`: ¿puerto en `ports.py` o utilidad de dominio?
@@ -99,3 +125,6 @@ entorno temporal, además del 2.1.9 del entorno principal.
 7. `main.py`. El registro de sesión ya está en `documentation/ia_log.md`.
 8. Contador de jugada completa en `Partida` si se quieren conservar FEN que
    empiezan en el movimiento 20; hoy `Partida.mover` numera desde 1.
+9. `Ejercicio` no tiene `apertura_id`: si las estadísticas “por apertura” de
+   `ports.py` se calculan desde los ejercicios, hay que decidir si se agrega el
+   campo o si se deriva de las partidas.

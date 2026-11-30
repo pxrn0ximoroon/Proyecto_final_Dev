@@ -27,18 +27,30 @@ cargarla antes.
 from __future__ import annotations
 
 import copy
+from datetime import date
 
 from app.business_logic.entidades.color import Color
+from app.business_logic.entidades.ejercicio import Ejercicio
 from app.business_logic.entidades.jugada import ErrorJugada, Jugada, TipoClasificacion
+from app.business_logic.entidades.movimiento import Movimiento
 from app.business_logic.entidades.partida import EstadoPartida, Partida
 from app.business_logic.entidades.pieza import PIEZAS_PROMOCION, Pieza, clase_de_pieza
+from app.business_logic.entidades.posicion import Posicion
 from app.business_logic.entidades.tablero import Tablero
 from app.business_logic.errors import ErrorDominio
 from app.persistence.fen_io import escribir_fen, leer_fen
-from app.persistence.models import ErrorModelo, JugadaModelo, PartidaModelo
+from app.persistence.models import (
+    EjercicioModelo,
+    ErrorModelo,
+    JugadaModelo,
+    PartidaModelo,
+)
 
 __all__ = [
+    "datos_de_ejercicio",
     "datos_de_partida",
+    "ejercicio_a_modelo",
+    "ejercicio_desde_modelo",
     "error_a_modelo",
     "error_desde_modelo",
     "jugadas_a_modelo",
@@ -131,6 +143,35 @@ def error_a_modelo(error: ErrorJugada | None) -> ErrorModelo | None:
     return ErrorModelo(tipo=error.tipo.value, perdida=error.perdida)
 
 
+def datos_de_ejercicio(ejercicio: Ejercicio) -> dict[str, object]:
+    """Campos de la fila ``ejercicios``, sin incluir el ``id``.
+
+    La mejor jugada se guarda en **notación de coordenadas** (``e2-e4``,
+    ``e7-e8=Q``) y no en SAN: ``Ejercicio`` no guarda el tablero, así que no hay
+    contexto para generar SAN ni para volver a parsearlo. La notación de
+    coordenadas es completa y se reconstruye sin ambigüedad.
+    """
+    if not isinstance(ejercicio, Ejercicio):
+        raise ErrorDominio("Se esperaba un Ejercicio para guardarlo.")
+    if not isinstance(ejercicio.proxima_revision, date):
+        raise ErrorDominio("El ejercicio necesita una fecha de próxima revisión.")
+
+    return {
+        "fen": ejercicio.fen,
+        "mejor_jugada": ejercicio.mejor_jugada.notacion,
+        "indice_intervalo": ejercicio.indice_intervalo,
+        "proxima_revision": ejercicio.proxima_revision,
+        "racha": ejercicio.racha,
+    }
+
+
+def ejercicio_a_modelo(ejercicio: Ejercicio) -> EjercicioModelo:
+    """Convierte un ``Ejercicio`` en su fila ORM."""
+    if not isinstance(ejercicio, Ejercicio):
+        raise ErrorDominio("Se esperaba un Ejercicio para guardarlo.")
+    return EjercicioModelo(id=ejercicio.id, **datos_de_ejercicio(ejercicio))
+
+
 # ----------------------------------------------------------------------
 # ORM -> Dominio
 # ----------------------------------------------------------------------
@@ -174,9 +215,83 @@ def error_desde_modelo(modelo: ErrorModelo) -> ErrorJugada:
         ) from exc
 
 
+def ejercicio_desde_modelo(modelo: EjercicioModelo) -> Ejercicio:
+    """Reconstruye un ``Ejercicio`` validando lo que viene de la base."""
+    if not isinstance(modelo, EjercicioModelo):
+        raise ErrorDominio("Se esperaba un EjercicioModelo para cargarlo.")
+
+    try:
+        mejor_jugada = _movimiento_desde_notacion(modelo.mejor_jugada)
+    except ErrorDominio as exc:
+        raise ErrorDominio(
+            f"Mejor jugada inválida en el ejercicio {modelo.id}: {exc}"
+        ) from exc
+
+    try:
+        return Ejercicio(
+            fen=modelo.fen,
+            mejor_jugada=mejor_jugada,
+            indice_intervalo=modelo.indice_intervalo,
+            proxima_revision=modelo.proxima_revision,
+            racha=modelo.racha,
+            id=modelo.id,
+        )
+    except (ErrorDominio, TypeError, ValueError) as exc:
+        # Un ``NULL`` en indice_intervalo/racha (possible con SQL crudo) llega
+        # hasta __post_init__ como TypeError. No debe salir de persistence como
+        # TypeError: es un dato corrupto en la base.
+        raise ErrorDominio(
+            f"Ejercicio inválido en la base (id {modelo.id}): {exc}"
+        ) from exc
+
+
 # ----------------------------------------------------------------------
 # Utilidades internas
 # ----------------------------------------------------------------------
+
+
+def _movimiento_desde_notacion(texto: str) -> Movimiento:
+    """Parsea la notación de coordenadas guardada en ``ejercicios``.
+
+    Acepta exactamente ``origen-destino`` con promoción opcional
+    (``e2-e4``, ``e7-e8=Q``). Cualquier otra forma es un dato corrupto en la
+    base, no una entrada del usuario, y se reporta como ``ErrorDominio``.
+    """
+    if not isinstance(texto, str):
+        raise ErrorDominio("La mejor jugada guardada no es texto.")
+
+    partes = texto.strip().split("-")
+    if len(partes) != 2:
+        raise ErrorDominio(
+            f"Formato de movimiento inválido: {texto!r}. Esperado 'e2-e4'."
+        )
+    origen_texto, destino_texto = partes
+
+    promocion_texto: str | None = None
+    if "=" in destino_texto:
+        destino_texto, promocion_texto = destino_texto.split("=", 1)
+
+    try:
+        origen = Posicion.desde_notacion(origen_texto)
+        destino = Posicion.desde_notacion(destino_texto)
+    except ErrorDominio as exc:
+        raise ErrorDominio(f"Casilla inválida en {texto!r}: {exc}") from exc
+
+    promocion = None
+    if promocion_texto is not None:
+        try:
+            promocion = clase_de_pieza(promocion_texto)
+        except ErrorDominio as exc:
+            raise ErrorDominio(
+                f"Promoción inválida en {texto!r}: {exc}"
+            ) from exc
+        if promocion not in PIEZAS_PROMOCION:
+            raise ErrorDominio(f"Promoción inválida en {texto!r}.")
+
+    try:
+        return Movimiento(origen, destino, promocion)
+    except ErrorDominio as exc:
+        raise ErrorDominio(f"Movimiento inválido en {texto!r}: {exc}") from exc
 
 
 def _posicion_inicial(partida: Partida) -> tuple[Tablero, Color]:
