@@ -52,6 +52,7 @@ from app.business_logic.entidades.movimiento import Movimiento
 from app.business_logic.entidades.partida import Partida
 from app.business_logic.entidades.tablero import Tablero
 from app.business_logic.errors import (
+    EntradaInvalidaError,
     ErrorDominio,
     NoEncontradoError,
     RespuestaInvalidaError,
@@ -142,9 +143,23 @@ class PartidaController:
         self,
         tablero: Tablero | None = None,
         turno: Color = Color.BLANCO,
+        fecha: datetime | date | None = None,
     ) -> Partida:
-        """Crea y guarda una partida nueva; devuelve la entidad con su id."""
-        partida = Partida(tablero=tablero, turno=turno, fecha=self._fecha_hora())
+        """Crea y guarda una partida nueva; devuelve la entidad con su id.
+
+        ``fecha`` es opcional y existe para **conservar la fecha original** de
+        una partida importada (CSV). Si se omite, se usa el reloj inyectado y la
+        hora actual, como antes.
+
+        Acepta ``datetime`` (se usa tal cual) o ``date`` (se toma a las 00:00 de
+        ese día). Cualquier otra cosa es ``EntradaInvalidaError``: la fecha
+        viene del usuario y no debe romper la partida con un ``AttributeError``.
+        """
+        partida = Partida(
+            tablero=tablero,
+            turno=turno,
+            fecha=self._fecha_de_creacion(fecha),
+        )
         partida.id = self._storage.guardar_partida(partida)
         return partida
 
@@ -446,3 +461,21 @@ class PartidaController:
         mismo día. Así ``crear_partida`` no ignora el reloj de las pruebas.
         """
         return datetime.combine(self._hoy(), datetime.now().time())
+
+    def _fecha_de_creacion(self, fecha: datetime | date | None) -> datetime:
+        """Normaliza la fecha de una partida nueva.
+
+        ``None`` -> reloj inyectado + hora actual (comportamiento histórico).
+        ``datetime`` -> se respeta tal cual (puede traer hora).
+        ``date`` -> medianoche de ese día (lo que entrega el lector CSV).
+        """
+        if fecha is None:
+            return self._fecha_hora()
+        # ``datetime`` hereda de ``date``: hay que comprobarlo primero.
+        if isinstance(fecha, datetime):
+            return fecha
+        if isinstance(fecha, date):
+            return datetime.combine(fecha, datetime.min.time())
+        raise EntradaInvalidaError(
+            f"La fecha de la partida debe ser date o datetime, no {type(fecha).__name__}."
+        )

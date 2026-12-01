@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -13,6 +13,7 @@ from app.business_logic.entidades.jugada import TipoClasificacion
 from app.business_logic.entidades.movimiento import Movimiento
 from app.business_logic.entidades.posicion import Posicion
 from app.business_logic.errors import (
+    EntradaInvalidaError,
     ErrorDominio,
     JugadaIlegalError,
     NoEncontradoError,
@@ -119,6 +120,33 @@ def test_crear_partida_usa_el_reloj_inyectado(crear_controlador):
 
     # El reloj de la prueba fija HOY; la hora puede ser la real.
     assert partida.fecha.date() == HOY
+
+
+def test_crear_partida_conserva_la_fecha_importada(crear_controlador):
+    """La importación CSV manda un ``date`` y debe conservarse al persistir."""
+    controlador, _ = crear_controlador()
+    original = date(2024, 5, 17)
+
+    partida = controlador.crear_partida(fecha=original)
+
+    assert partida.fecha.date() == original
+    assert controlador.obtener_partida(partida.id).fecha.date() == original
+
+
+def test_crear_partida_conserva_el_datetime_importado(crear_controlador):
+    controlador, _ = crear_controlador()
+    original = datetime(2024, 5, 17, 18, 30)
+
+    partida = controlador.crear_partida(fecha=original)
+
+    assert partida.fecha == original
+
+
+def test_crear_partida_con_fecha_invalida(crear_controlador):
+    controlador, _ = crear_controlador()
+
+    with pytest.raises(EntradaInvalidaError):
+        controlador.crear_partida(fecha="2024-05-17")  # type: ignore[arg-type]
 
 
 def test_deshacer_quita_y_persiste_la_ultima_jugada(crear_controlador):
