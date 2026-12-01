@@ -188,4 +188,7 @@ Rama: `feat/persistencia-ejercicios`. Se integró `origin/feat/motor`
 - Desbloqueado: rutas de partidas, análisis asíncrono visible y entrenamiento.
 - Bloqueado: `Apertura`, `Partida.apertura_id`, `FenCodec`, CSV y pin de
   SQLAlchemy.
-- Sin pushes nuevos; el trabajo queda en el árbol local a la espera de revisión.
+- Push: `f80e2b6` y `f60d894` a `origin` y a `grupo8`, rama
+  `feat/persistencia-ejercicios`. `main` del repositorio del grupo no se tocó.
+- Revisión local: servidor en `http://127.0.0.1:5050/` con `MemoriaStorage`
+  (los puertos 5000 y 5001 ya estaban ocupados por demos anteriores).
