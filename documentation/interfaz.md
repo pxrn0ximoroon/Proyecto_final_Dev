@@ -1,7 +1,8 @@
 # Capa de interfaz (Flask)
 
 Documento de trabajo de Alejandro. Describe las rutas, la inyección del
-controlador, la validación y lo que falta para conectar el almacenamiento real.
+controlador, la validación, el visor 3D y lo que falta para conectar el
+almacenamiento real.
 
 ## Principio
 
@@ -36,7 +37,8 @@ main.py ── arma ──> storage + PartidaController + crear_app
 |---|---|---|
 | `GET` | `/` | Lista de partidas y número de ejercicios pendientes. |
 | `POST` | `/partidas` | Crea una partida desde la posición inicial. |
-| `GET` | `/partidas/<id>` | Tablero, jugadas legales, historial y análisis. |
+| `GET` | `/partidas/<id>` | Visor 3D, historial, análisis y respaldo 2D. |
+| `GET` | `/partidas/<id>/estado` | Instantánea JSON del estado para el visor. |
 | `POST` | `/partidas/<id>/mover` | Aplica una jugada. |
 | `POST` | `/partidas/<id>/abandonar` | Abandona (color opcional). |
 | `POST` | `/partidas/<id>/analizar` | Lanza el análisis en segundo plano. |
@@ -47,7 +49,7 @@ main.py ── arma ──> storage + PartidaController + crear_app
 
 `POST` correcto responde `303` y redirige (POST/Redirect/GET): recargar no
 repite la jugada. Las peticiones con `Accept: application/json` o cuerpo JSON
-reciben JSON en la misma ruta; es lo que usa el sondeo del análisis.
+reciben JSON en la misma ruta; es lo que usa el sondeo del análisis y el visor.
 
 ## Errores
 
@@ -73,19 +75,69 @@ Si el cliente pide JSON, el error también es JSON (`{"error": ..., "codigo": ..
 El controlador y `Movimiento` vuelven a validar, así que un dato raro no pasa
 aunque la interfaz lo dejara escapar.
 
-## Tablero y plantillas
+## Visor 3D y respaldo 2D
 
-`app/interface/tablero.py` convierte `Tablero` + `Color` en filas de celdas para
-Jinja: glifo Unicode, casilla clara/oscura, última jugada resaltada y aviso de
-jaque. Las blancas se dibujan abajo.
+`partida.html` extiende `base_tablero.html` y carga los recursos locales de
+`app/interface/static/`:
 
-Plantillas: `base.html`, `index.html`, `partida.html`, `entrenar.html`,
-`error.html` y el macro `_tablero.html`. La hoja de estilos está en
-`app/interface/static/style.css`.
+- `vendor/three.min.js` (Three.js r128, local).
+- `vendor/OrbitControls.js` (0.128, asigna `THREE.OrbitControls`).
+- `js/tablero3d.js` (escena, interacción, HUD, respaldo).
+- `css/tablero3d.css` (paleta y layout).
 
-La vista de partida sondea `GET /partidas/<id>/analisis` cada segundo mientras
-el estado es `en curso` y recarga al terminar. No bloquea la petición que lanzó
-el análisis.
+No se usa CDN, Tailwind ni Google Fonts. El estado inicial se incrusta en
+`<script type="application/json" id="estado-inicial">` y `tablero3d.js` toma
+después la fuente de verdad desde `GET /partidas/<id>/estado`.
+
+### Reglas de la vista
+
+- **Sin motor JS**: el navegador no calcula legalidad. `movimientos` llega del
+  servidor (`PartidaController` / dominio) y el JS solo pinta destinos.
+- **Arrastrar/click**: selecciona pieza propia, muestra círculos de destino y
+  envía `POST /partidas/<id>/mover`.
+- **Promoción**: si el destino tiene varias promociones (`Q/R/B/N`), abre modal;
+  `Cancelar` o `Escape` cancela y refresca el estado.
+- **Respaldo sin WebGL**: si WebGL no está disponible, se muestra
+  `#tablero-fallback` con tablero plano y los mismos datos del estado.
+- **Análisis**: sondea `GET /partidas/<id>/analisis` mientras el progreso está
+  en curso y refresca al terminar. No bloquea la petición.
+- **Deshacer**: botón visible pero deshabilitado; `Partida.deshacer()` existe,
+  pero `PartidaController` no expone el caso de uso (requiere Andrés).
+
+## Estado JSON del tablero
+
+`app/interface/tablero.py` expone `estado_para_json(partida)` con la forma que
+consume el visor:
+
+- Identidad/turno: `id`, `turno`, `turno_letra`, `turno_nombre`.
+- Estado: `en_jaque`, `estado`, `resultado`, `terminada`, `ganador`,
+  `ganador_nombre`.
+- Posición: `filas` 8×8; `filas[0]` es rango 8. Cada celda tiene `notacion`,
+  `codigo` FEN con caja, `pieza` Unicode, `color_pieza`, `oscura`, `resaltada`.
+- Jugadas: `movimientos` legales con `origen`, `destino`, `promocion`,
+  `notacion`, `san`; `ultima`; `historial`.
+- Material: `capturadas` por color y `material` con ventaja, reconstruidos
+  reproduciendo `partida.jugadas` sobre `partida.tablero_inicial` con
+  `Tablero.aplicar`.
+
+`tablero_para_plantilla` se mantiene para el respaldo/compatibilidad 2D.
+
+## Numeración de partidas
+
+La numeración es **solo de presentación** (`_numero_visible` en `routes.py`):
+posición en `listar_partidas()` (1 = más reciente). No se persiste ni se
+renumera en BD; al borrar, el listado recalcula los números. El detalle muestra
+`Partida {{ numero }}`.
+
+## Paleta
+
+`tablero3d.css` usa exactamente la paleta acordada:
+
+`--navy-900:#0B122C`, `--navy-800:#15213B`, `--slate-900:#0F172A`,
+`--slate-800:#1E293B`, `--slate-700:#324154`, `--bg-light:#F9FAFC`,
+`--white:#FFFFFF`, `--green-600:#05976A`, `--green-500:#11AB79`,
+`--green-800:#0C7A5F`, `--green-50:#ECFDF5`, `--amber-600:#DA7606`,
+`--amber-800:#BF6A0D`, `--amber-50:#FEFBEA`, `--gray-100:#F2F5FA`.
 
 ## Almacenamiento de desarrollo
 
@@ -106,25 +158,27 @@ Los datos se pierden al reiniciar. Cuando `Apertura` exista, se cambia
 
 ## Pruebas
 
-`tests/test_interface_routes.py` usa `Flask.test_client()`, un `PartidaController`
-real y `FakeStorage`. Cubre:
-
-- índice vacío y con partidas,
-- crear partida,
-- mover legal, ilegal y con casilla inválida (400),
-- mover y errores en JSON,
-- abandonar y eliminar,
-- 404 de partida inexistente,
-- análisis en segundo plano y su JSON,
-- entrenamiento: listar, acertar, fallar, respuesta ilegal y JSON.
-
-`tests/test_persistence_memoria.py` cubre el contrato de `MemoriaStorage`.
+- `tests/test_interface_routes.py`: rutas Flask con `PartidaController` real y
+  `FakeStorage` (crear/mover/abandonar/eliminar/análisis/entrenamiento,
+  errores HTML/JSON).
+- `tests/test_interface_tablero3d.py`: estado JSON, códigos/celdas, turno,
+  movimientos legales, última jugada, historial, capturas/material,
+  promoción expandida, `/estado` 200/404, plantilla con estado embebido y
+  assets locales sin CDN, respaldo/modales, numeración tras borrar, paleta
+  CSS exacta, ausencia de motor en JS y `node --check`.
+- `tests/test_persistence_memoria.py`: contrato de `MemoriaStorage`.
 
 ## Pendientes
 
-1. `Apertura` y `Partida.apertura_id`: únicos bloqueos para `SQLiteStorage`,
+1. `Apertura` y `Partida.apertura_id`: bloquean `SQLiteStorage`,
    `JsonStorage` y el `main.py` de producción.
-2. Esquema del CSV de importación.
-3. Decidir si se añade protección CSRF (requiere una dependencia nueva o un
-   token propio); hoy no hay autenticación ni formularios sensibles.
-4. `FenCodec`: decidir si el lector/escritor de FEN sube a `ports.py`.
+2. `Deshacer`: `Partida.deshacer()` existe, falta caso de uso en
+   `PartidaController` (Andrés).
+3. Esquema del CSV de importación.
+4. Decidir si se añade protección CSRF (requiere dependencia nueva o token
+   propio); hoy no hay autenticación ni formularios sensibles.
+5. `FenCodec`: decidir si el lector/escritor de FEN sube a `ports.py`.
+6. `requirements.txt` sigue fijando `SQLAlchemy==2.1.9`; el objetivo acordado
+   es 2.0.x.
+7. Verificación visual WebGL en navegador real: Chrome headless con SwiftShader
+   no fue confiable para captura; la ruta sin WebGL sí se verificó.

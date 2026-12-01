@@ -24,7 +24,7 @@ from app.business_logic.entidades.partida import Partida
 from app.business_logic.errors import ErrorDominio, NoEncontradoError
 
 from . import validation
-from .tablero import tablero_para_plantilla
+from .tablero import estado_para_json, tablero_para_plantilla
 
 __all__ = ["bp"]
 
@@ -52,6 +52,18 @@ def _leer_fen():
 def _partida(partida_id: int) -> Partida:
     """Carga la partida o lanza ``NoEncontradoError`` (404)."""
     return _controlador().obtener_partida(partida_id)
+
+
+def _numero_visible(partida_id: int) -> int | None:
+    """Posición de la partida en el listado (1 = la más reciente).
+
+    La numeración es de presentación: no se guarda en la base. Al borrar una
+    partida, las demás se renumeran solas porque el número se recalcula aquí.
+    """
+    for numero, partida in enumerate(_controlador().listar_partidas(), start=1):
+        if partida.id == partida_id:
+            return numero
+    return None
 
 
 def _ir_a_partida(partida_id: int):
@@ -145,20 +157,31 @@ def crear_partida():
 
 @bp.get("/partidas/<int:partida_id>")
 def ver_partida(partida_id: int):
-    """Tablero, historial, jugadas legales y estado del análisis."""
+    """Tablero 3D, historial, jugadas legales y estado del análisis."""
     partida = _partida(partida_id)
     ultima = partida.ultima_jugada
     return render_template(
         "partida.html",
         partida=partida,
+        numero=_numero_visible(partida_id),
+        estado=estado_para_json(partida),
         tablero=tablero_para_plantilla(
             partida.tablero,
             partida.turno,
             ultima.movimiento if ultima is not None else None,
         ),
         progreso=_controlador().estado_analisis(partida_id),
-        movimientos=partida.movimientos_disponibles(),
     )
+
+
+@bp.get("/partidas/<int:partida_id>/estado")
+def estado_partida(partida_id: int):
+    """Instantánea JSON que consume el tablero 3D después de cada jugada.
+
+    La vista no calcula reglas: pinta lo que devuelve esta ruta. Incluye la
+    posición, el turno, los movimientos legales, el historial y las capturas.
+    """
+    return jsonify(estado_para_json(_partida(partida_id)))
 
 
 @bp.post("/partidas/<int:partida_id>/mover")

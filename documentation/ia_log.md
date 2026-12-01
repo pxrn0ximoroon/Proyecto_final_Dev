@@ -192,3 +192,72 @@ Rama: `feat/persistencia-ejercicios`. Se integró `origin/feat/motor`
   `feat/persistencia-ejercicios`. `main` del repositorio del grupo no se tocó.
 - Revisión local: servidor en `http://127.0.0.1:5050/` con `MemoriaStorage`
   (los puertos 5000 y 5001 ya estaban ocupados por demos anteriores).
+## 2026-11-30 — Port del visor 3D a la interfaz real
+
+Rama: `feat/persistencia-ejercicios`. Trabajo solo en `app/interface/`,
+`tests/` y `documentation/`; no se modificó `app/business_logic/`.
+
+### Cambios
+
+- `app/interface/tablero.py`: `estado_para_json` con posición 8×8 (`codigo`
+  FEN con caja), turno, jaque, estado/resultado, movimientos legales,
+  última jugada, historial, capturas y material reconstruido al reproducir
+  `partida.jugadas` sobre `tablero_inicial`.
+- `app/interface/routes.py`: `_numero_visible`, `ver_partida` pasa `numero`,
+  `estado`, `tablero` y `progreso`; nueva ruta `GET /partidas/<id>/estado`.
+- `app/interface/templates/`: `base_tablero.html` (shell full-bleed con
+  Three.js local), `partida.html` (HUD 3D, estado JSON embebido, modales de
+  promoción/fin, respaldo noscript/plano, botón deshacer deshabilitado),
+  `index.html` con numeración secuencial y confirmación de renumeración.
+- `app/interface/static/vendor/`: `three.min.js` r128 y `OrbitControls.js`
+  0.128 vendorizados localmente (sin CDN).
+- `app/interface/static/css/tablero3d.css`: paleta exacta acordada.
+- `app/interface/static/js/tablero3d.js`: escena Three.js, arrastre/click,
+  círculos de destino desde movimientos del servidor, promoción con cancelar,
+  animación, HUD, respaldo 2D, sondeo de análisis; sin motor de ajedrez.
+- `tests/test_interface_tablero3d.py`: 12 pruebas nuevas.
+
+### Decisiones
+
+- Numeración solo de presentación: se calcula al listar; no hay columna ni
+  transacción de renumeración.
+- El JS no reimplementa reglas: consume `movimientos` legales del endpoint de
+  estado y envía jugadas al controlador.
+- Promoción como `Q/R/B/N`; el modal tiene `Cancelar` y `Escape` limpia el
+  estado pendiente.
+- Insignia de jaque usa atributo `hidden` para evitar parpadeo antes de JS.
+- `Deshacer` queda deshabilitado hasta que Andrés exponga el caso de uso en
+  `PartidaController`.
+
+### Verificación
+
+- `python -m pytest -q`: **431 passed** (47.88 s).
+- `node --check app/interface/static/js/tablero3d.js`: OK.
+- Servidor local en `http://127.0.0.1:5051` (puerto 5000 ocupado por proceso
+  viejo): `GET /` 200, `POST /partidas` 303→200, `/estado` JSON con 20
+  movimientos y 8×8, `e2-e4` devuelve SAN `e4`, jugada ilegal 400 JSON, todos
+  los assets estáticos 200.
+- Chrome headless con `--disable-webgl --dump-dom` confirmó que el JS real
+  construyó el tablero de respaldo, mostró "Modo compatible" y actualizó el
+  HUD a "Juegan las Negras".
+
+### Bloqueos / pendientes
+
+- Verificación visual WebGL en navegador real pendiente (SwiftShader/headless
+  no confiable para captura en este entorno).
+- `Deshacer` requiere caso de uso en `PartidaController` (Andrés).
+- `Apertura`, `Partida.apertura_id`, `SQLiteStorage`/`JsonStorage` completos,
+  `FenCodec`, esquema CSV y pin de SQLAlchemy 2.0.x siguen pendientes.
+- No se hizo push a Grupo 8; cambios locales sin commit previo a esta sesión.
+
+## REGISTRO IA
+
+- Fecha: 2026-11-30
+- Responsable: Alejandro (capas `persistence/` e `interface/`)
+- Trabajo: port del demo Three.js al visor real de partida, con estado JSON,
+  ruta `/estado`, assets locales, respaldo 2D, numeración de presentación y
+  12 pruebas nuevas.
+- Sin cambios en `business_logic/`.
+- Verificación: **431 passed**; `node --check` OK; humo HTTP real en 5051.
+- Pendiente: revisión visual WebGL en navegador real; `Deshacer` depende de
+  Andrés; no push hasta confirmación.

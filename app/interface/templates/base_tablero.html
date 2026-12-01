@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}ChessLab{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tablero3d.css') }}">
+</head>
+<body class="pantalla-3d">
+  {% with mensajes = get_flashed_messages(with_categories=true) %}
+    {% if mensajes %}
+      <ul class="mensajes-flotantes" role="status">
+        {% for categoria, mensaje in mensajes %}
+          <li class="mensaje {{ categoria }}">{{ mensaje }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  {% endwith %}
+
+  {% block contenido %}{% endblock %}
+
+  <script src="{{ url_for('static', filename='vendor/three.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='vendor/OrbitControls.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/tablero3d.js') }}"></script>
+</body>
+</html>
