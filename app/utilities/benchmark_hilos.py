@@ -1,7 +1,6 @@
 """Benchmark de concurrencia: análisis con 1 hilo frente a N hilos.
 
-La guía del curso pide **medir** la ganancia de paralelizar el análisis, no
-suponerla. El análisis (``Clasificador`` -> ``Motor``) es CPU puro en Python,
+El análisis (``Clasificador`` -> ``Motor``) es CPU puro en Python,
 así que el GIL puede hacer que añadir hilos **no** acelere nada. Este script
 lanza la misma carga con distinto número de hilos y muestra la tabla.
 
@@ -10,7 +9,7 @@ Uso::
     python -m app.utilities.benchmark_hilos
     python -m app.utilities.benchmark_hilos --hilos 1,2,4,8 --tareas 16 --repeticiones 3
 
-Nota para el informe: la conclusión honesta suele ser "los hilos no aceleran
+Nota: la conclusión honesta suele ser "los hilos no aceleran el
 cálculo de CPU; sirven para que la petición HTTP responda mientras el análisis
 corre en segundo plano". Si se quisiera ganancia real habría que usar procesos
 (``multiprocessing``) o mover el cálculo a una extensión en C.
