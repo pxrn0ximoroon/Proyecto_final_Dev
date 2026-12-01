@@ -104,6 +104,21 @@ después la fuente de verdad desde `GET /partidas/<id>/estado`.
 - **Deshacer**: botón visible pero deshabilitado; `Partida.deshacer()` existe,
   pero `PartidaController` no expone el caso de uso (requiere Andrés).
 
+### Corrección de vista (2026-11-30)
+
+- `Object3D.traverse` no acepta `thisArg`: el contorno de cada pieza usaba
+  `this.contorno` dentro del callback y lanzaba `TypeError`, por lo que el
+  tablero se dibujaba sin fichas. Ahora se captura `var self = this` y se usa
+  `self.contorno`.
+- La sombra de las piezas usa `PALETA.navy900` en vez de negro puro, para no
+  introducir un color fuera de la paleta acordada.
+- Se añadió un enlace visible **← Partidas** en el HUD superior y **Volver al
+  listado** en el modal de fin de partida; antes solo existía el enlace
+  `ChessLab` del *eyebrow*, poco visible.
+- Regresión cubierta en `tests/test_interface_tablero3d.py` y verificada con
+  Chrome + WebGL por CDP: sin excepciones, 32 piezas en el estado, botón de
+  retorno visible y navegación efectiva al índice.
+
 ## Estado JSON del tablero
 
 `app/interface/tablero.py` expone `estado_para_json(partida)` con la forma que

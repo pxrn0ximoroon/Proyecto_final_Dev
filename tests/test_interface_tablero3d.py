@@ -310,6 +310,8 @@ def test_pagina_tiene_respaldo_sin_webgl(entorno):
     assert 'id="promotion-modal"' in texto
     assert 'id="promo-cancel"' in texto
     assert 'id="gameover-modal"' in texto
+    assert 'class="hud-btn volver-listado"' in texto
+    assert "Volver al listado" in texto
 
 
 # ----------------------------------------------------------------------
@@ -366,6 +368,12 @@ def test_css_usa_exactamente_la_paleta_acordada():
 
 def test_js_no_contiene_un_motor_de_ajedrez():
     js = JS.read_text(encoding="utf-8")
+
+    # Regresión: Object3D.traverse no acepta thisArg. Usar `this` dentro del
+    # callback dejaba el tablero sin piezas en modo WebGL.
+    assert "objeto.material = this.contorno[color]" not in js
+    assert "objeto.material = self.contorno[color]" in js
+    assert "contorno.traverse(function (objeto)" in js
 
     for prohibido in (
         "ChessEngine",

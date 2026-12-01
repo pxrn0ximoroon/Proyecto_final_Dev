@@ -14,6 +14,8 @@
 
   <header class="hud-superior">
     <div class="hud-panel panel-estado">
+      <a class="hud-btn volver-listado" href="{{ url_for('chesslab.index') }}"
+         title="Volver al listado de partidas">← Partidas</a>
       <div id="turn-indicator" class="ficha-turno" aria-hidden="true"></div>
       <div class="texto-estado">
         <div class="eyebrow">
@@ -159,6 +161,7 @@
       <p id="gameover-desc" class="modal-texto"></p>
       <div class="modal-acciones">
         <button id="gameover-close" class="hud-btn" type="button">Ver tablero</button>
+        <a class="hud-btn volver-listado" href="{{ url_for('chesslab.index') }}">Volver al listado</a>
         <form method="post" action="{{ url_for('chesslab.crear_partida') }}">
           <button class="hud-btn hud-btn-ambar" type="submit">Jugar de nuevo</button>
         </form>

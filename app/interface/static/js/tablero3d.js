@@ -958,7 +958,7 @@
     this.sombraGeometria = new THREE.CircleGeometry(0.46, 32);
     this.sombraGeometria.rotateX(-Math.PI / 2);
     this.sombraMaterial = new THREE.MeshBasicMaterial({
-      color: 0x000000,
+      color: PALETA.navy900,
       transparent: true,
       opacity: 0.22,
       depthWrite: false
@@ -1201,13 +1201,14 @@
     }
 
     var contorno = grupo.clone(true);
+    var self = this;
     contorno.traverse(function (objeto) {
       if (objeto.isMesh) {
-        objeto.material = this.contorno[color];
+        objeto.material = self.contorno[color];
         objeto.castShadow = false;
         objeto.receiveShadow = false;
       }
-    }, this);
+    });
     contorno.scale.setScalar(1.025);
     grupo.add(contorno);
 

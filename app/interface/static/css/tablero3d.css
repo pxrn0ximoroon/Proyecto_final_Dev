@@ -110,6 +110,7 @@ input {
 .panel-estado {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 14px;
   padding: 12px 16px;
   border-radius: 16px;
@@ -238,6 +239,11 @@ input {
 .hud-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+.volver-listado {
+  text-decoration: none;
+  white-space: nowrap;
 }
 
 .hud-btn-activo {

@@ -261,3 +261,38 @@ Rama: `feat/persistencia-ejercicios`. Trabajo solo en `app/interface/`,
 - Verificación: **431 passed**; `node --check` OK; humo HTTP real en 5051.
 - Pendiente: revisión visual WebGL en navegador real; `Deshacer` depende de
   Andrés; no push hasta confirmación.
+## 2026-11-30 — Correcciones de vista del tablero 3D
+
+Trabajo exclusivamente en `app/interface/` y `tests/`; sin tocar
+`business_logic/` ni responsabilidades de Andrés.
+
+### Bugs corregidos
+
+- El tablero no mostraba fichas: `contorno.traverse` usaba `this.contorno`
+  dentro del callback. `Object3D.traverse` no acepta `thisArg`, así que en
+  modo estricto lanzaba `TypeError` al crear la primera pieza y `sincronizar3d`
+  se detenía. Se captura `var self = this` y se usa `self.contorno`.
+- La sombra usaba `0x000000`, fuera de la paleta acordada; ahora usa
+  `PALETA.navy900` con transparencia.
+- No había salida evidente del tablero: se añade botón/enlace visible
+  **← Partidas** en el HUD superior y **Volver al listado** en el modal de fin.
+
+### Verificación
+
+- `node --check app/interface/static/js/tablero3d.js`: OK.
+- `python -m pytest -q`: **431 passed** (32.42 s).
+- CDP en Chrome con WebGL (SwiftShader): sin excepciones de JS, canvas activo,
+  32 piezas en el estado, enlaces de retorno visibles, clic en
+  **← Partidas** navega a `/`.
+- Servidor local reiniciado en `http://127.0.0.1:5051` para servir plantillas
+  y assets actualizados.
+
+## REGISTRO IA
+
+- Fecha: 2026-11-30
+- Responsable: Alejandro (capas `persistence/` e `interface/`)
+- Trabajo: corrección de bugs de vista (piezas invisibles y salida al
+  listado) y pruebas de regresión.
+- Sin cambios en lógica de negocio ni en responsabilidades de Andrés.
+- Verificación: **431 passed**, `node --check` OK, CDP/WebGL sin errores.
+- Push posterior a esta corrección: pendiente de confirmación.
