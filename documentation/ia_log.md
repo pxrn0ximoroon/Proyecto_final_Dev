@@ -261,6 +261,7 @@ Rama: `feat/persistencia-ejercicios`. Trabajo solo en `app/interface/`,
 - Verificación: **431 passed**; `node --check` OK; humo HTTP real en 5051.
 - Pendiente: revisión visual WebGL en navegador real; `Deshacer` depende de
   Andrés; no push hasta confirmación.
+
 ## 2026-11-30 — Correcciones de vista del tablero 3D
 
 Trabajo exclusivamente en `app/interface/` y `tests/`; sin tocar
@@ -296,3 +297,38 @@ Trabajo exclusivamente en `app/interface/` y `tests/`; sin tocar
 - Sin cambios en lógica de negocio ni en responsabilidades de Andrés.
 - Verificación: **431 passed**, `node --check` OK, CDP/WebGL sin errores.
 - Push posterior a esta corrección: pendiente de confirmación.
+
+## 2026-11-30 — Cierre de revisión de vista
+
+Se terminó la pasada de bugs de vista tras el commit `13b168c`.
+
+### Corrección adicional
+
+- El navegador pedía `/favicon.ico` y recibía 404 en el listado y en la
+  partida. Las dos plantillas base (`base.html` y `base_tablero.html`) ahora
+  declaran `<link rel="icon" href="data:,">`, sin añadir un archivo ni una
+  dependencia nueva.
+- El 404 desapareció en la verificación CDP final.
+
+### Verificación final
+
+- `node --check app/interface/static/js/tablero3d.js`: OK.
+- `python -m pytest -q`: **432 passed** (31.87 s).
+- Humo HTTP en `http://127.0.0.1:5051`: `/`, creación de partida, HUD con
+  **← Partidas**, favicon declarado y JS con el fix de `self.contorno`.
+- CDP con WebGL (SwiftShader): sin eventos de consola ni excepciones, canvas
+  activo, 32 piezas en el estado y clic en **← Partidas** navega a `/`.
+- Servidor reiniciado para servir las plantillas actualizadas.
+
+## REGISTRO IA
+
+- Fecha: 2026-11-30
+- Responsable: Alejandro (capas `persistence/` e `interface/`)
+- Trabajo: cierre de la revisión de vista; se corrige el 404 del favicon en
+  ambas plantillas base y se añade una prueba de regresión.
+- Sin cambios en `business_logic/` ni en responsabilidades de Andrés.
+- Sin dependencias nuevas.
+- Verificación: **432 passed**, `node --check` OK, CDP/WebGL sin errores ni
+  404, retorno al listado comprobado.
+- Decisión importante pendiente: si se pushean `13b168c` y el commit del
+  favicon a `origin`/`grupo8`. No se hizo sin confirmación explícita.

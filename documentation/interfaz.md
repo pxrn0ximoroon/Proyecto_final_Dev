@@ -118,6 +118,9 @@ después la fuente de verdad desde `GET /partidas/<id>/estado`.
 - Regresión cubierta en `tests/test_interface_tablero3d.py` y verificada con
   Chrome + WebGL por CDP: sin excepciones, 32 piezas en el estado, botón de
   retorno visible y navegación efectiva al índice.
+- Ambas plantillas base declaran `<link rel="icon" href="data:,">` para no
+  pedir un `/favicon.ico` inexistente; el 404 desapareció en la verificación
+  final.
 
 ## Estado JSON del tablero
 
@@ -179,8 +182,9 @@ Los datos se pierden al reiniciar. Cuando `Apertura` exista, se cambia
 - `tests/test_interface_tablero3d.py`: estado JSON, códigos/celdas, turno,
   movimientos legales, última jugada, historial, capturas/material,
   promoción expandida, `/estado` 200/404, plantilla con estado embebido y
-  assets locales sin CDN, respaldo/modales, numeración tras borrar, paleta
-  CSS exacta, ausencia de motor en JS y `node --check`.
+  assets locales sin CDN, respaldo/modales, enlace de retorno, favicon en
+  ambas plantillas, numeración tras borrar, paleta CSS exacta, ausencia de
+  motor en JS y `node --check`.
 - `tests/test_persistence_memoria.py`: contrato de `MemoriaStorage`.
 
 ## Pendientes
@@ -195,5 +199,6 @@ Los datos se pierden al reiniciar. Cuando `Apertura` exista, se cambia
 5. `FenCodec`: decidir si el lector/escritor de FEN sube a `ports.py`.
 6. `requirements.txt` sigue fijando `SQLAlchemy==2.1.9`; el objetivo acordado
    es 2.0.x.
-7. Verificación visual WebGL en navegador real: Chrome headless con SwiftShader
-   no fue confiable para captura; la ruta sin WebGL sí se verificó.
+7. Verificación visual WebGL hecha con Chrome + SwiftShader por CDP (sin
+   excepciones ni 404, canvas activo, 32 piezas y retorno al listado). Falta
+   confirmación humana en el navegador abierto en `http://127.0.0.1:5051`.

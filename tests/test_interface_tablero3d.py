@@ -314,6 +314,15 @@ def test_pagina_tiene_respaldo_sin_webgl(entorno):
     assert "Volver al listado" in texto
 
 
+def test_layouts_declaran_favicon_para_evitar_404(entorno):
+    cliente, controlador, _ = entorno
+    partida = controlador.crear_partida()
+
+    for ruta in ("/", f"/partidas/{partida.id}"):
+        texto = cliente.get(ruta).get_data(as_text=True)
+        assert '<link rel="icon" href="data:,">' in texto, ruta
+
+
 # ----------------------------------------------------------------------
 # Numeración secuencial y renumeración al borrar
 # ----------------------------------------------------------------------
