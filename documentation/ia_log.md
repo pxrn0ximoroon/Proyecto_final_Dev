@@ -296,7 +296,7 @@ Trabajo exclusivamente en `app/interface/` y `tests/`; sin tocar
   listado) y pruebas de regresión.
 - Sin cambios en lógica de negocio ni en responsabilidades de Andrés.
 - Verificación: **431 passed**, `node --check` OK, CDP/WebGL sin errores.
-- Push posterior a esta corrección: pendiente de confirmación.
+- Push posterior a esta corrección: el usuario decidió dejarlo local.
 
 ## 2026-11-30 — Cierre de revisión de vista
 
@@ -318,6 +318,8 @@ Se terminó la pasada de bugs de vista tras el commit `13b168c`.
   **← Partidas**, favicon declarado y JS con el fix de `self.contorno`.
 - CDP con WebGL (SwiftShader): sin eventos de consola ni excepciones, canvas
   activo, 32 piezas en el estado y clic en **← Partidas** navega a `/`.
+- Confirmación humana en el navegador abierto: piezas 3D y enlace
+  **← Partidas** visibles.
 - Servidor reiniciado para servir las plantillas actualizadas.
 
 ## REGISTRO IA
@@ -329,6 +331,7 @@ Se terminó la pasada de bugs de vista tras el commit `13b168c`.
 - Sin cambios en `business_logic/` ni en responsabilidades de Andrés.
 - Sin dependencias nuevas.
 - Verificación: **432 passed**, `node --check` OK, CDP/WebGL sin errores ni
-  404, retorno al listado comprobado.
-- Decisión importante pendiente: si se pushean `13b168c` y el commit del
-  favicon a `origin`/`grupo8`. No se hizo sin confirmación explícita.
+  404, retorno al listado comprobado y confirmación humana positiva.
+- Decisión importante tomada por el usuario: **no pushear** `13b168c` ni
+  `6e71bd5`; ambos commits quedan solo en local. `71145c1` sí estaba pusheado
+  previamente a `origin` y `grupo8`.

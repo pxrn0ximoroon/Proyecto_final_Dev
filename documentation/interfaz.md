@@ -199,6 +199,6 @@ Los datos se pierden al reiniciar. Cuando `Apertura` exista, se cambia
 5. `FenCodec`: decidir si el lector/escritor de FEN sube a `ports.py`.
 6. `requirements.txt` sigue fijando `SQLAlchemy==2.1.9`; el objetivo acordado
    es 2.0.x.
-7. Verificación visual WebGL hecha con Chrome + SwiftShader por CDP (sin
-   excepciones ni 404, canvas activo, 32 piezas y retorno al listado). Falta
-   confirmación humana en el navegador abierto en `http://127.0.0.1:5051`.
+7. Verificación visual WebGL cerrada: Chrome + SwiftShader por CDP sin
+   excepciones ni 404, canvas activo, 32 piezas y retorno al listado; el
+   usuario confirmó además las piezas y el enlace en el navegador local.
