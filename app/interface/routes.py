@@ -257,9 +257,9 @@ def previsualizar_importacion():
 def confirmar_importacion():
     """Crea las partidas con el controlador; si una falla, deshace las creadas.
 
-    La fecha del CSV no se conserva: ``PartidaController.crear_partida`` fija la
-    fecha actual. Es una limitación conocida del contrato del controlador, no
-    una regla que la interfaz pueda saltarse.
+    La fecha de cada partida se toma del CSV (o del ``hoy`` inyectado si la fila
+    la deja vacía) y se pasa a ``crear_partida``, que la normaliza a
+    ``datetime``. Así la importación conserva la fecha original.
     """
     texto = str(_datos().get("csv_texto") or "")
     partidas = _leer_csv()(texto, hoy=_hoy_csv())
@@ -271,7 +271,9 @@ def confirmar_importacion():
     try:
         for importada in partidas:
             tablero, turno = leer(importada.fen)
-            partida = _controlador().crear_partida(tablero, turno)
+            partida = _controlador().crear_partida(
+                tablero, turno, fecha=importada.fecha
+            )
             creadas.append(partida.id)
             for movimiento in importada.movimientos:
                 _controlador().mover(

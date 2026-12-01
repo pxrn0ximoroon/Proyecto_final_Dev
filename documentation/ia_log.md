@@ -514,3 +514,49 @@ Sin cambios en `app/business_logic/` ni en los contratos congelados.
 - Verificación: **590 passed** en Python 3.12 y 3.14, `node --check` y humo real
   en Chrome/SQLite.
 - Cambios publicados en `origin` y `grupo8`.
+
+## 2026-12-01 — Cierre con la fecha de importación
+
+Andrés publicó `58de392` («aceptar fecha original al crear partidas») y lo
+integró en `main` con `591308b`. La revisión confirma que `crear_partida` acepta
+`date`, `datetime` o `None`, normaliza a medianoche los `date` y rechaza otros
+tipos con `EntradaInvalidaError`.
+
+### Cambios
+
+- `app/interface/routes.py`: `POST /importar/confirmar` pasa
+  `fecha=importada.fecha` a `crear_partida`. La importación CSV ya conserva la
+  fecha original y, si la fila la deja vacía, usa el `hoy` inyectado.
+- `tests/test_interface_importar.py`: prueba nueva que confirma una partida con
+  fecha histórica y otra sin fecha, y comprueba que se guardan la original y la
+  inyectada.
+- `documentation/interfaz.md` y `documentation/persistencia.md`: eliminado el
+  pendiente de la fecha y documentado el comportamiento actual.
+- `README.md`: funcionalidad de importación y recuento de la suite.
+
+### Verificación
+
+- Python 3.12.10: **594 passed** en 32,42 s.
+- Python 3.14.7: **594 passed** en 36,00 s.
+- `node --check app/interface/static/js/tablero3d.js` correcto.
+- Humo real con `SQLiteStorage(":memory:")`: importar un CSV con una fila
+  `2024-05-17` y otra vacía persiste `2024-05-17` y la fecha de hoy,
+  respectivamente.
+
+### Pendientes que quedan (no bloquean la entrega)
+
+- Confirmar con Andrés el esquema CSV (`partida,orden,fecha,fen,origen,destino,
+  promocion`); el adaptador sigue marcado como provisional hasta esa respuesta.
+- Decidir si se añade CSRF (requiere dependencia o token propio).
+- Decidir si `FenCodec` sube a `ports.py`.
+- Si se quieren conservar FEN que empiezan en una jugada avanzada, `Partida`
+  necesita el contador inicial; hoy `Partida.mover` numera desde 1.
+
+## REGISTRO IA
+
+- Fecha: 2026-12-01
+- Responsable: Alejandro (capas `persistence/` e `interface/`)
+- Andrés ya añadió el soporte de fecha en `crear_partida`; la interfaz ya lo
+  consume y la importación CSV conserva la fecha original.
+- Verificación: **594 passed** en Python 3.12 y 3.14, `node --check` correcto.
+- Cambios publicados en `origin` y `grupo8` (`main` y `feat/integracion-v1`).

@@ -147,8 +147,8 @@ amistoso-1,2,,rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1,e7,e5,
 La interfaz (`GET/POST /importar` y `POST /importar/confirmar`) muestra una
 vista previa y solo escribe al confirmar. Recrea cada partida con
 `PartidaController.crear_partida` + `mover`; si una jugada falla, borra las
-partidas ya creadas para no dejar una importación a medias. La fecha del CSV no
-se conserva porque `crear_partida` fija la fecha actual.
+partidas ya creadas para no dejar una importación a medias. La fecha del CSV se
+conserva: la interfaz pasa `importada.fecha` a `crear_partida`.
 
 ## Exportación PGN
 
@@ -181,9 +181,8 @@ verifica con SQLAlchemy 2.0.58, que es la versión fijada en `requirements.txt`.
    empiezan en el movimiento 20; hoy `Partida.mover` numera desde 1.
 4. `Ejercicio` no tiene `apertura_id`: si las estadísticas “por apertura” de
    `ports.py` se calculan desde los ejercicios, hay que decidir si se agrega el
-   campo o si se deriva de las partidas.
-5. `crear_partida` no acepta fecha; por eso la importación no conserva la fecha
-   del CSV.
+   campo o si se deriva de las partidas. El progreso actual ya se calcula desde
+   `Partida.apertura`, así que no bloquea la entrega.
 
 El catálogo de aperturas (`Apertura`, `Partida.apertura`, `listar_aperturas` y
 `obtener_apertura`) ya está integrado en los tres adaptadores y en

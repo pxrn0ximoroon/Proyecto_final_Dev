@@ -205,8 +205,8 @@ guarda hasta `POST /importar/confirmar`. La fecha que se usa para las filas sin
 del día en que se ejecute la suite. En la confirmación la interfaz usa
 `PartidaController.crear_partida` + `mover`, así que las reglas siguen en el
 dominio; si una jugada falla, borra las partidas ya creadas. La fecha original
-del CSV no se conserva porque `crear_partida` fija la fecha actual (pendiente del
-controlador).
+del CSV se conserva: la interfaz pasa `importada.fecha` a `crear_partida`, que
+normaliza un `date` a medianoche y respeta un `datetime` con hora.
 
 ## Almacenamiento
 
@@ -238,8 +238,8 @@ copias profundas y orden de listados).
   del 3D, además de `node --check`.
 - `tests/test_persistence_memoria.py`: contrato de `MemoriaStorage`.
 - `tests/test_interface_importar.py`: formulario, vista previa, archivo
-  subido, JSON, confirmación, fecha inyectada y borrado completo si una jugada
-  falla.
+  subido, JSON, confirmación, fecha original del CSV, fecha inyectada y borrado
+  completo si una jugada falla.
 - `tests/test_interface_extensiones.py`: exportar (PGN/JSON/404/400), deshacer
   (persistente, sin jugadas, HTML/JSON), catálogo y asignación de apertura,
   progreso (HTML/JSON) y alias `/jugada` y `/respuesta`.
@@ -256,7 +256,6 @@ copias profundas y orden de listados).
 2. Decidir si se añade protección CSRF (requiere dependencia nueva o token
    propio); hoy no hay autenticación ni formularios sensibles.
 3. `FenCodec`: decidir si el lector/escritor de FEN sube a `ports.py`.
-4. `crear_partida` no acepta fecha; la importación no conserva la del CSV.
-5. Verificación visual WebGL cerrada: Chrome + SwiftShader por CDP sin
+4. Verificación visual WebGL cerrada: Chrome + SwiftShader por CDP sin
    excepciones ni 404, canvas activo, 32 piezas y retorno al listado; el
    usuario confirmó además las piezas y el enlace en el navegador local.
