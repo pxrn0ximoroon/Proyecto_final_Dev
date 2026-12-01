@@ -296,7 +296,8 @@ Trabajo exclusivamente en `app/interface/` y `tests/`; sin tocar
   listado) y pruebas de regresión.
 - Sin cambios en lógica de negocio ni en responsabilidades de Andrés.
 - Verificación: **431 passed**, `node --check` OK, CDP/WebGL sin errores.
-- Push posterior a esta corrección: el usuario decidió dejarlo local.
+- Push posterior a esta corrección: el usuario pidió subirlo después; quedó
+  incluido en el push final a `origin` y `grupo8`.
 
 ## 2026-11-30 — Cierre de revisión de vista
 
@@ -332,6 +333,28 @@ Se terminó la pasada de bugs de vista tras el commit `13b168c`.
 - Sin dependencias nuevas.
 - Verificación: **432 passed**, `node --check` OK, CDP/WebGL sin errores ni
   404, retorno al listado comprobado y confirmación humana positiva.
-- Decisión importante tomada por el usuario: **no pushear** `13b168c` ni
-  `6e71bd5`; ambos commits quedan solo en local. `71145c1` sí estaba pusheado
-  previamente a `origin` y `grupo8`.
+- Decisión importante: el usuario pidió subir los cambios a ambos repositorios.
+  Se pushearon `13b168c`, `6e71bd5` y `325bfc2` desde `71145c1` a `origin` y
+  `grupo8` en `feat/persistencia-ejercicios`. ambos remotos quedaron en el
+  mismo SHA.
+
+## 2026-11-30 — Push final de los correctivos
+
+Tras la confirmación explícita del usuario se subieron los tres commits
+locales posteriores a `71145c1`:
+
+- `13b168c`: piezas 3D visibles y salida al listado.
+- `6e71bd5`: fix del favicon en ambas plantillas base.
+- `325bfc2`: registro de la decisión y cierre visual.
+
+Verificado con `git ls-remote`: `origin` y `grupo8` apuntan al mismo SHA en
+`feat/persistencia-ejercicios`.
+
+## REGISTRO IA
+
+- Fecha: 2026-11-30
+- Responsable: Alejandro (capas `persistence/` e `interface/`)
+- Trabajo: push autorizado de los cambios correctivos a los dos remotos.
+- Sin cambios de código ni de lógica de negocio en esta última tarea; solo se
+  actualizó el registro documental.
+- Verificación: `git status` limpio y `git ls-remote` igual en ambos remotos.
