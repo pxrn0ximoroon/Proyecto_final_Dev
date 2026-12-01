@@ -1,9 +1,8 @@
 """Repositorio SQLite de ejercicios.
 
-Es la parte de ``SQLiteStorage`` que ya se puede implementar: la entidad
-``Ejercicio`` existe desde la rama del motor de Andres. ``Apertura`` todavía no,
-así que el adaptador completo de ``BaseStorage`` sigue esperando; mientras
-tanto este repositorio se prueba solo.
+Es una de las piezas de ``SQLiteStorage``: junto a ``PartidaRepositorio`` y
+``AperturaRepositorio`` cubre el contrato de ``BaseStorage`` sin que la
+interfaz conozca SQLAlchemy.
 
 Sigue el mismo contrato que ``PartidaRepositorio``:
 

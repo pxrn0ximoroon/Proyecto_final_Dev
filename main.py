@@ -24,6 +24,7 @@ from app.persistence.csv_io import leer_partidas_csv
 from app.persistence.fen_io import escribir_fen, leer_fen
 from app.persistence.json_store import JsonStorage
 from app.persistence.memoria import MemoriaStorage
+from app.persistence.pgn_io import exportar_pgn
 from app.persistence.sqlite import SQLiteStorage
 
 RUTA_SQLITE = "data/chesslab.db"
@@ -60,7 +61,12 @@ def crear_controlador(storage: BaseStorage | None = None) -> PartidaController:
 def crear_aplicacion(storage: BaseStorage | None = None):
     """Aplicación Flask lista para ``app.run`` o para un cliente de pruebas."""
     controlador = crear_controlador(storage)
-    return crear_app(controlador, leer_fen=leer_fen, leer_csv=leer_partidas_csv)
+    return crear_app(
+        controlador,
+        leer_fen=leer_fen,
+        leer_csv=leer_partidas_csv,
+        exportar_pgn=exportar_pgn,
+    )
 
 
 app = crear_aplicacion()

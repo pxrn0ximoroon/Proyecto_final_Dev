@@ -42,6 +42,7 @@ def entorno():
         controlador,
         leer_fen=tablero_desde_fen,
         leer_csv=leer_partidas_csv,
+        hoy=HOY,
     )
     app.config.update(TESTING=True)
     cliente = app.test_client()

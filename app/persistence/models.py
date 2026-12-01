@@ -19,9 +19,9 @@ necesita para poder reconstruir una partida:
 - ``errores`` es una tabla 1-1 con ``jugadas`` (``jugada_id`` es UNIQUE), tal
   como pide el modelo de datos.
 
-``Apertura`` y ``Ejercicio`` se modelan ya porque su esquema es conocido, aunque
-sus entidades de dominio todavía no existan. No se convierten a dominio hasta
-que Andres las añada; así no se inventan contratos.
+``AperturaModelo`` y ``EjercicioModelo`` se convierten a sus entidades de
+dominio en ``mappers.py``. La apertura de una partida se guarda como clave
+foránea entera y el repositorio la traduce desde/hacia el código ECO.
 """
 
 from __future__ import annotations

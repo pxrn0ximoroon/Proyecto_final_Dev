@@ -40,12 +40,29 @@ $env:CHESSLAB_STORAGE="memoria"; python main.py
 ```
 
 También se puede elegir `CHESSLAB_STORAGE=json` y cambiar la ruta con
-`CHESSLAB_DB`. La importación CSV está en `/importar`: valida, muestra una vista
-previa y solo escribe al confirmar.
+`CHESSLAB_DB`. El puerto se cambia con `CHESSLAB_PORT` (por defecto 5000).
+
+## Funcionalidad
+
+- **Partidas**: listado con estado, resultado, apertura y número de jugadas.
+- **Visor 3D**: tablero interactivo (Three.js local), historial, capturas,
+  análisis en segundo plano, deshacer y respaldo 2D sin WebGL. Render bajo
+  demanda, avisos que se autocierran y HUD que no tapa el tablero.
+- **Aperturas**: catálogo ECO persistido (26 aperturas base, ampliable) y
+  asignación de una apertura a cada partida.
+- **Progreso**: Elo estimado, tasa de error y errores agrupados por tipo y por
+  apertura, calculados sobre el análisis ya guardado.
+- **Exportar**: `GET /exportar/<id>` descarga PGN; `?formato=json` devuelve la
+  partida serializada.
+- **Importar CSV**: `/importar` valida, muestra una vista previa y solo escribe
+  al confirmar.
+- **Entrenar**: repetición espaciada (1, 3, 7 y 21 días) sobre los errores
+  graves convertidos en ejercicios.
 
 ## Estado
 
-En construcción (v1.0). Entrega: 2 y 3 de diciembre de 2026.
+v1.0 — entrega: 2 y 3 de diciembre de 2026. Suite: 590 pruebas en Python 3.12 y
+3.14.
 
 ## Equipo
 

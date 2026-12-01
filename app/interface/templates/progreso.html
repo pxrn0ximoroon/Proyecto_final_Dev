@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+
+{% block titulo %}Progreso · ChessLab{% endblock %}
+
+{% block contenido %}
+  <div class="encabezado-seccion">
+    <div>
+      <h1>Progreso</h1>
+      <p class="ayuda">
+        Resumen calculado con el análisis ya guardado. No vuelve a analizar:
+        cuenta los errores de las jugadas que ya tienen clasificación.
+      </p>
+    </div>
+  </div>
+
+  <div class="rejilla-ejercicios">
+    <article class="panel ejercicio">
+      <div class="encabezado-ejercicio">
+        <h2>Elo estimado</h2>
+        <span class="etiqueta">{{ resumen.elo_estimado }}</span>
+      </div>
+      <p class="ayuda">
+        Heurística de entrenamiento, no un Elo oficial. Se calcula a partir de
+        la tasa de error y de la pérdida media.
+      </p>
+    </article>
+
+    <article class="panel ejercicio">
+      <div class="encabezado-ejercicio">
+        <h2>Actividad</h2>
+        <span class="etiqueta">{{ resumen.partidas }} partida(s)</span>
+      </div>
+      <p class="progreso-texto">
+        {{ resumen.jugadas }} jugada(s) analizada(s) ·
+        {{ resumen.total_errores }} error(es) ·
+        tasa {{ "%.1f"|format(resumen.tasa_error * 100) }} %
+      </p>
+      <p class="ayuda">
+        Pérdida media en las jugadas falladas:
+        {{ "%.1f"|format(resumen.perdida_promedio) }} centipeones.
+      </p>
+    </article>
+  </div>
+
+  <div class="dos-columnas">
+    <section class="panel">
+      <h2>Errores por tipo</h2>
+      {% if resumen.total_errores %}
+        <table class="tabla">
+          <thead>
+            <tr><th>Tipo</th><th>Cantidad</th></tr>
+          </thead>
+          <tbody>
+            {% for tipo, cantidad in resumen.errores_por_tipo.items() %}
+              <tr data-tipo="{{ tipo.value }}">
+                <td>{{ tipo.value.replace("_", " ")|capitalize }}</td>
+                <td>{{ cantidad }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="vacio">
+          Todavía no hay errores clasificados. Analiza una partida para
+          empezar a medir el progreso.
+        </p>
+      {% endif %}
+    </section>
+
+    <section class="panel">
+      <h2>Errores por apertura</h2>
+      {% if resumen.errores_por_apertura %}
+        <table class="tabla">
+          <thead>
+            <tr><th>ECO</th><th>Errores</th></tr>
+          </thead>
+          <tbody>
+            {% for eco, cantidad in resumen.errores_por_apertura.items() %}
+              <tr data-eco="{{ eco }}">
+                <td><code>{{ eco }}</code></td>
+                <td>{{ cantidad }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="vacio">
+          Sin errores agrupados por apertura. Asigna un ECO a tus partidas para
+          ver qué familias te cuestan más.
+        </p>
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable
+from datetime import date
 from typing import Any
 
 from flask import Flask, jsonify, render_template, request
@@ -35,7 +36,8 @@ from .routes import bp
 __all__ = ["crear_app"]
 
 LecturaFen = Callable[[str], tuple[Tablero, Color]]
-LecturaCsv = Callable[[str], list[Any]]
+LecturaCsv = Callable[..., list[Any]]
+ExportarPgn = Callable[[Any], str]
 
 
 def _quiere_json() -> bool:
@@ -83,6 +85,8 @@ def crear_app(
     controlador: PartidaController,
     leer_fen: LecturaFen | None = None,
     leer_csv: LecturaCsv | None = None,
+    hoy: date | None = None,
+    exportar_pgn: ExportarPgn | None = None,
 ) -> Flask:
     """Construye la aplicación Flask con el controlador inyectado.
 
@@ -96,9 +100,17 @@ def crear_app(
         muestra el FEN como texto. Se inyecta desde ``main.py`` con
         ``persistence.fen_io.leer_fen``.
     leer_csv:
-        Lector opcional ``texto -> list[PartidaImportada]`` para la vista de
-        importación. Se inyecta desde ``main.py`` con
+        Lector opcional ``(texto, hoy=...) -> list[PartidaImportada]`` para la
+        vista de importación. Se inyecta desde ``main.py`` con
         ``persistence.csv_io.leer_partidas_csv``.
+    hoy:
+        Fecha que la importación CSV usa cuando una fila deja ``fecha`` vacía.
+        Se inyecta en las pruebas para que el resultado no dependa del día en
+        que se ejecutan; en producción se omite y el lector usa ``date.today``.
+    exportar_pgn:
+        Exportador opcional ``Partida -> str`` para ``GET /exportar/<id>``.
+        Se inyecta desde ``main.py`` con ``persistence.pgn_io.exportar_pgn``;
+        si falta, la ruta responde con un error de dominio explicativo.
     """
     app = Flask(__name__)
     app.config.from_mapping(
@@ -110,6 +122,8 @@ def crear_app(
     app.extensions["chesslab_controlador"] = controlador
     app.extensions["chesslab_leer_fen"] = leer_fen
     app.extensions["chesslab_leer_csv"] = leer_csv
+    app.extensions["chesslab_hoy"] = hoy
+    app.extensions["chesslab_exportar_pgn"] = exportar_pgn
 
     app.register_blueprint(bp)
     _registrar_errores(app)

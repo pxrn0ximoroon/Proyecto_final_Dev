@@ -13,6 +13,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
 from app.business_logic.entidades.color import Color
+from app.business_logic.entidades.apertura import Apertura
 from app.business_logic.entidades.jugada import ErrorJugada, TipoClasificacion
 from app.business_logic.entidades.partida import EstadoPartida, Partida
 from app.business_logic.entidades.pieza import Dama, Torre
@@ -20,6 +21,8 @@ from app.business_logic.entidades.posicion import Posicion
 from app.business_logic.errors import ErrorDominio
 from app.persistence.fen_io import leer_fen
 from app.persistence.mappers import (
+    apertura_desde_modelo,
+    datos_de_apertura,
     error_a_modelo,
     error_desde_modelo,
     partida_a_modelo,
@@ -192,6 +195,41 @@ def test_guarda_la_apertura_si_se_indica(session):
 
     assert modelo.apertura_id == apertura.id
     assert modelo.apertura.eco == "C50"
+
+
+def test_apertura_dominio_a_modelo_y_vuelta():
+    apertura = Apertura("C50", "Apertura italiana")
+    modelo = AperturaModelo(**datos_de_apertura(apertura))
+
+    assert apertura_desde_modelo(modelo) == apertura
+
+
+def test_apertura_desde_modelo_expresa_el_padre_como_eco():
+    padre = AperturaModelo(eco="C20", nombre="Apertura del peón rey")
+    hijo = AperturaModelo(eco="C50", nombre="Apertura italiana", padre=padre)
+
+    assert apertura_desde_modelo(hijo) == Apertura(
+        "C50", "Apertura italiana", "C20"
+    )
+
+
+def test_partida_desde_modelo_restaura_la_apertura(session):
+    padre = AperturaModelo(eco="C20", nombre="Apertura del peón rey")
+    hija = AperturaModelo(eco="C50", nombre="Apertura italiana", padre=padre)
+    session.add_all([padre, hija])
+    session.commit()
+    partida = Partida(apertura=Apertura("C50", "Apertura italiana", "C20"))
+
+    modelo = guardar(session, partida, apertura_id=hija.id)
+    recuperada = partida_desde_modelo(modelo)
+
+    assert recuperada.apertura == partida.apertura
+    assert recuperada.apertura.padre_id == "C20"
+
+
+def test_datos_de_apertura_solo_admite_aperturas():
+    with pytest.raises(ErrorDominio):
+        datos_de_apertura("C50")  # type: ignore[arg-type]
 
 
 def test_error_a_modelo_y_vuelta():

@@ -14,6 +14,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.business_logic.entidades.color import Color
+from app.business_logic.entidades.apertura import Apertura
 from app.business_logic.entidades.jugada import ErrorJugada, TipoClasificacion
 from app.business_logic.entidades.partida import Partida
 from app.business_logic.errors import ErrorDominio, NoEncontradoError
@@ -25,6 +26,7 @@ from app.persistence.models import (
     PartidaModelo,
 )
 from app.persistence.partidas import PartidaRepositorio
+from app.persistence.aperturas import CATALOGO_INICIAL, AperturaRepositorio
 
 
 @pytest.fixture()
@@ -172,6 +174,27 @@ def test_actualizar_no_borra_la_apertura_si_no_se_indica(repositorio, motor):
     with fabrica() as sesion:
         modelo = sesion.get(PartidaModelo, partida_id)
         assert modelo.apertura_id == apertura_id
+
+
+def test_guardar_resuelve_la_apertura_de_la_entidad(repositorio, motor):
+    AperturaRepositorio(motor).sembrar(CATALOGO_INICIAL)
+    partida = partida_con_e4()
+    partida.apertura = Apertura("C50", "Apertura italiana")
+
+    partida_id = repositorio.guardar(partida)
+    recuperada = repositorio.obtener(partida_id)
+
+    assert recuperada.apertura is not None
+    assert recuperada.apertura.eco == "C50"
+    assert recuperada.apertura.nombre == "Apertura italiana"
+
+
+def test_guardar_una_apertura_fuera_del_catalogo_falla(repositorio):
+    partida = partida_con_e4()
+    partida.apertura = Apertura("Z99", "Inventada")
+
+    with pytest.raises(ErrorDominio, match="catálogo"):
+        repositorio.guardar(partida)
 
 
 def test_guardar_una_partida_terminada_conserva_el_estado(repositorio):

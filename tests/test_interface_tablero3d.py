@@ -410,6 +410,48 @@ def test_js_no_contiene_un_motor_de_ajedrez():
     assert "new Function(" not in js
 
 
+def test_avisos_se_autocierran_sin_quedarse_fijos():
+    js = JS.read_text(encoding="utf-8")
+    css = CSS.read_text(encoding="utf-8")
+
+    # El cartel de turno se oculta solo y vuelve a mostrarse cada vez que
+    # ``pintarHud`` recibe un estado nuevo (jugada, jaque o final).
+    assert 'texto.classList.remove("estado-oculto")' in js
+    assert 'texto.classList.add("estado-oculto")' in js
+    assert ".estado-linea.estado-oculto" in css
+    assert "opacity 0.35s ease" in css
+
+    # Los flashes del servidor ("Partida creada. Juegan las blancas.") también
+    # se cierran solos con transición en lugar de quedarse en pantalla.
+    assert "programarCierreMensajes" in js
+    assert 'lista.classList.add("mensajes-saliendo")' in js
+    assert ".mensajes-flotantes.mensajes-saliendo" in css
+    assert "opacity 0.4s ease" in css
+
+
+def test_render_3d_bajo_demanda_y_calidad_ajustada():
+    js = JS.read_text(encoding="utf-8")
+
+    # Menos píxeles sombreados y sombras más baratas: misma escena, más FPS.
+    assert "setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))" in js
+    assert "luz.shadow.mapSize.width = 1024" in js
+    assert "luz.shadow.mapSize.height = 1024" in js
+    assert "shadowMap.autoUpdate = false" in js
+    assert "shadowMap.needsUpdate = true" in js
+
+    # El bucle solo se programa cuando hay trabajo y solo dibuja si algo cambió.
+    assert "programarBucle" in js
+    assert "solicitarRender" in js
+    assert "if (hayTrabajo)" in js
+    assert "if (renderizar) {" in js
+    assert "visibilitychange" in js
+    assert "document.hidden" in js
+
+    # Sin búsqueda lineal de animaciones por pieza en cada fotograma.
+    assert "self.animaciones.some" not in js
+    assert "animados.has(grupo)" in js
+
+
 def test_js_tiene_sintaxis_valida_si_hay_node():
     node = shutil.which("node")
     if node is None:

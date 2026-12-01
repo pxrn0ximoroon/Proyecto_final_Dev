@@ -66,10 +66,21 @@ class PartidaImportada:
     movimientos: tuple[MovimientoImportado, ...]
 
 
-def leer_partidas_csv(texto: str) -> list[PartidaImportada]:
-    """Valida el CSV y devuelve las partidas en orden de aparición."""
+def leer_partidas_csv(
+    texto: str,
+    *,
+    hoy: date | None = None,
+) -> list[PartidaImportada]:
+    """Valida el CSV y devuelve las partidas en orden de aparición.
+
+    ``hoy`` permite inyectar la fecha que se usa cuando una fila deja la
+    columna ``fecha`` vacía. Sin él se toma ``date.today()``, lo que hace que
+    una prueba que compare contra una fecha fija dependa del día en que corre.
+    """
     if not isinstance(texto, str):
         raise CsvInvalidoError("El contenido del CSV debe ser texto.")
+    if hoy is not None and not isinstance(hoy, date):
+        raise CsvInvalidoError("'hoy' debe ser una fecha.")
 
     try:
         lector = csv.DictReader(io.StringIO(texto.lstrip("\ufeff")))
@@ -80,6 +91,10 @@ def leer_partidas_csv(texto: str) -> list[PartidaImportada]:
             raise CsvInvalidoError(
                 "Cabeceras incorrectas. Se esperan: " + ",".join(CABECERAS) + "."
             )
+        # ``DictReader`` usa los nombres originales como claves; se normalizan
+        # para que una cabecera con espacios no pase la validación y luego
+        # reviente con ``KeyError`` al leer la primera fila.
+        lector.fieldnames = cabeceras
 
         grupos: dict[str, dict[str, object]] = {}
         orden_de_entrada: list[str] = []
@@ -105,7 +120,7 @@ def leer_partidas_csv(texto: str) -> list[PartidaImportada]:
             if orden < 1:
                 raise CsvInvalidoError(f"Fila {numero_fila}: 'orden' debe ser >= 1.")
 
-            fecha = _leer_fecha(valores["fecha"], numero_fila)
+            fecha = _leer_fecha(valores["fecha"], numero_fila, hoy)
             fen = valores["fen"]
             _validar_fen(fen, numero_fila)
             origen = _leer_casilla(valores["origen"], "origen", numero_fila)
@@ -157,9 +172,9 @@ def leer_partidas_csv(texto: str) -> list[PartidaImportada]:
         raise CsvInvalidoError(str(exc)) from exc
 
 
-def _leer_fecha(texto: str, numero_fila: int) -> date:
+def _leer_fecha(texto: str, numero_fila: int, hoy: date | None = None) -> date:
     if not texto:
-        return date.today()
+        return hoy if hoy is not None else date.today()
     try:
         return date.fromisoformat(texto)
     except ValueError as exc:

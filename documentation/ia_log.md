@@ -399,8 +399,118 @@ Trabajo en `app/persistence/`, `app/interface/`, `main.py`, `tests/`,
 ### Límites conocidos
 
 - `listar_aperturas()`/`obtener_apertura()` siguen devolviendo `[]`/`None`
-  hasta que Andrés entregue la entidad `Apertura`.
+  hasta que Andrés entregue la entidad `Apertura` (resuelto el 2026-12-01 en la
+  integración de `feat/aperturas-progreso`).
 - La importación no conserva la fecha del CSV porque
   `PartidaController.crear_partida` fija la fecha actual.
 - El esquema CSV es una propuesta pendiente de validación.
 - No se hizo push: los cambios quedan en local a la espera de confirmación.
+
+## 2026-12-01 — Integración de aperturas, deshacer, exportar y progreso
+
+Trabajo sobre `feat/integracion-v1`, creada desde `origin/feat/aperturas-progreso`
+(`9947bd9`). **Sin cambios en `app/business_logic/`**: se consume tal cual el
+trabajo de Andrés. Todo lo nuevo está en `app/persistence/`, `app/interface/`,
+`main.py`, `tests/` y documentación.
+
+### Entregado
+
+- `app/persistence/aperturas.py`: catálogo semilla de 26 aperturas ECO y
+  `AperturaRepositorio`. Traduce ECO <-> `id` entero, enlaza padres por ECO sin
+  depender del orden y la siembra es idempotente.
+- `SQLiteStorage`, `JsonStorage` y `MemoriaStorage` siembran el catálogo y
+  responden `listar_aperturas()`/`obtener_apertura(eco)`; una partida con
+  `apertura` resuelve su ECO al `id` real al guardar. `JsonStorage` mantiene la
+  compatibilidad con archivos anteriores sin la colección `aperturas`.
+- `app/persistence/pgn_io.py`: `exportar_pgn` con etiquetas obligatorias,
+  `ECO`/`Opening`, `SetUp`/`FEN` para posiciones no estándar y líneas de 80
+  columnas.
+- `pedido GET /exportar/<id>`: descarga PGN por defecto y JSON con
+  `?formato=json`; un formato distinto es 400. El exportador se inyecta desde
+  `main.py` para no invertir la dependencia.
+- Rutas nuevas: `POST /partidas/<id>/deshacer`,
+  `POST /partidas/<id>/apertura`, `GET /aperturas` y `GET /progreso`; alias
+  `POST /partidas/<id>/jugada` y `POST /entrenar/<id>/respuesta`.
+- Interfaz: botón **Deshacer** cableado (POST, refresco, habilitado según
+  historial y cierre del modal de fin), enlace **Exportar PGN**, formulario de
+  apertura, columnas y resumen de Elo en el listado, y navegación a
+  **Aperturas** y **Progreso** con sus plantillas.
+- Fix de fecha CSV: `leer_partidas_csv(texto, *, hoy=None)` y
+  `crear_app(..., hoy=...)`; las filas sin `fecha` ya no dependen del día real y
+  la suite es determinista.
+- Tests nuevos: `test_persistence_aperturas.py`, `test_persistence_pgn.py` y
+  `test_interface_extensiones.py`; ampliados mappers, partidas, SQLite, JSON,
+  memoria y `test_main.py`.
+
+### Verificación
+
+- Python 3.12.10 / pytest 9.2.0: **584 passed** en 31,45 s.
+- Python 3.14.7: **584 passed** en 35,98 s.
+- Round-trip de aperturas comprobado en SQLite, JSON y memoria; exportación PGN
+  y JSON cubiertas por pruebas de ruta; deshacer persistido tras recargar.
+
+### Límites conocidos
+
+- La importación sigue sin conservar la fecha original del CSV porque
+  `PartidaController.crear_partida` no acepta fecha.
+- El esquema CSV sigue siendo provisional hasta que Andrés lo valide.
+- No hay protección CSRF; no se añadieron dependencias.
+- Publicado en `origin` y `grupo8` en `feat/integracion-v1` e integrado a `main`.
+
+## 2026-12-01 — Revisión final: 3D fluido, avisos y robustez de entrada
+
+Revisión de las capas `persistence/` e `interface/` sobre `main` (`f871a62`).
+Sin cambios en `app/business_logic/` ni en los contratos congelados.
+
+### Cambios
+
+- `app/interface/static/js/tablero3d.js`:
+  - Render bajo demanda: `solicitarRender()` programa el bucle solo si hay
+    trabajo; se detiene al quedar quieto y se pausa con la pestaña oculta.
+  - `devicePixelRatio` limitado a 1,5, sombras a 1024² y
+    `shadowMap.autoUpdate = false` (solo se recalculan al cambiar la escena).
+  - Sustituido `animaciones.some` por un `Set` de grupos animados; el bobbing
+    solo toca la pieza seleccionada y las que aún se están reposicionando.
+  - El cartel `#status-text` se desvanece a los 4,6 s y reaparece en cada
+    estado nuevo (jugada, jaque o final).
+  - `.mensajes-flotantes` se cierra a los 5,2 s con transición y se elimina del
+    DOM, en vez de quedarse fijo durante toda la partida.
+- `app/interface/static/css/tablero3d.css`: transiciones de salida para
+  `.estado-linea` y `.mensajes-flotantes`, respetando `prefers-reduced-motion`.
+- `app/interface/validation.py`: los campos JSON no textuales (números, listas,
+  objetos) se normalizan y devuelven 400; antes podían provocar un 500 por
+  llamar a `.strip()` sobre un tipo que no era `str`.
+- Docstrings obsoletos corregidos en `persistence/sqlite.py`, `memoria.py`,
+  `ejercicios.py`, `models.py`, `partidas.py` y `mappers.py` (el catálogo de
+  aperturas ya existe y está integrado).
+- Pruebas nuevas: autocierre de avisos, rasgos de rendimiento del 3D y entrada
+  JSON mal tipada. Documentación de interfaz y README actualizados.
+
+### Verificación
+
+- Python 3.12.10: **590 passed** en 32,68 s.
+- Python 3.14.7: **590 passed** en 36,89 s.
+- `node --check app/interface/static/js/tablero3d.js` correcto.
+- Navegador real (Chrome headless, puerto 5051): el canvas WebGL se crea, no
+  hay errores de consola, `#status-text` recibe `estado-oculto` tras 6 s y el
+  bloque `.mensajes-flotantes` desaparece del DOM tras el mismo plazo.
+- Humo HTTP: `/`, `/partidas/2`, `/partidas/2/estado`, `/exportar/2?formato=json`
+  y un `POST /mover` con JSON mal tipado (400, sin mutar la partida).
+
+### Límites conocidos
+
+- La importación sigue sin conservar la fecha original del CSV porque
+  `PartidaController.crear_partida` no acepta fecha.
+- El esquema CSV sigue pendiente de validación por Andrés.
+- No hay CSRF ni dependencias nuevas.
+
+## REGISTRO IA
+
+- Fecha: 2026-12-01
+- Responsable: Alejandro (capas `persistence/` e `interface/`)
+- Revisión completa de lo propio; sin tocar `business_logic/`.
+- 3D más fluido (render bajo demanda, sombras y píxeles ajustados) y avisos que
+  se autocierran; bug de JSON mal tipado corregido.
+- Verificación: **590 passed** en Python 3.12 y 3.14, `node --check` y humo real
+  en Chrome/SQLite.
+- Cambios publicados en `origin` y `grupo8`.

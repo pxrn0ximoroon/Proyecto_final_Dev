@@ -43,12 +43,23 @@ _COLUMNAS = set("abcdefgh")
 _FILAS = set("12345678")
 
 
-def casilla(valor: str | None, campo: str) -> str:
+def _texto(valor: object) -> str:
+    """Normaliza un campo a cadena sin confiar en que sea ``str``.
+
+    El cuerpo JSON puede traer números, listas o ``null``; un ``"z9"`` debe
+    acabar en 400, no en un ``AttributeError`` de ``.strip()``.
+    """
+    if valor is None:
+        return ""
+    return (valor if isinstance(valor, str) else str(valor)).strip()
+
+
+def casilla(valor: object, campo: str) -> str:
     """Devuelve la casilla normalizada (``"E4"`` -> ``"e4"``).
 
     Lanza ``EntradaInvalidaError`` si no es una casilla entre ``a1`` y ``h8``.
     """
-    texto = (valor or "").strip().lower()
+    texto = _texto(valor).lower()
     if len(texto) != 2 or texto[0] not in _COLUMNAS or texto[1] not in _FILAS:
         raise EntradaInvalidaError(
             f"{campo} inválida: {valor!r}. Use una casilla entre a1 y h8."
@@ -56,13 +67,13 @@ def casilla(valor: str | None, campo: str) -> str:
     return texto
 
 
-def promocion(valor: str | None) -> str | None:
+def promocion(valor: object) -> str | None:
     """Normaliza la pieza de promoción a una letra del FEN (``"d"`` -> ``"Q"``).
 
     Un formulario sin promoción manda cadena vacía o ``None``: eso significa
     "no promociono", no un error. Cualquier otra letra es un 400.
     """
-    texto = (valor or "").strip().upper()
+    texto = _texto(valor).upper()
     if not texto:
         return None
     if texto not in _PROMOCIONES:
@@ -73,9 +84,9 @@ def promocion(valor: str | None) -> str | None:
 
 
 def movimiento(
-    origen: str | None,
-    destino: str | None,
-    promocion_valor: str | None = None,
+    origen: object,
+    destino: object,
+    promocion_valor: object = None,
 ) -> Movimiento:
     """Construye un ``Movimiento`` a partir de los campos del formulario.
 
@@ -92,13 +103,13 @@ def movimiento(
     )
 
 
-def color_opcional(valor: str | None) -> Color | None:
+def color_opcional(valor: object) -> Color | None:
     """Convierte el color de un formulario; vacío significa "el que toque".
 
     ``Partida.abandonar`` sin color hace abandonar al bando al que le toca
     mover, que es lo natural cuando el usuario pulsa el botón.
     """
-    texto = (valor or "").strip()
+    texto = _texto(valor)
     if not texto:
         return None
     return Color.desde_texto(texto)

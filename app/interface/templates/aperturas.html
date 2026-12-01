@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{% block titulo %}Aperturas · ChessLab{% endblock %}
+
+{% block contenido %}
+  <div class="encabezado-seccion">
+    <div>
+      <h1>Aperturas</h1>
+      <p class="ayuda">
+        Catálogo ECO con {{ catalogo|length }} apertura(s). Las variantes
+        aparecen sangradas bajo su familia; puedes asignar una a cada partida
+        desde su panel de acciones.
+      </p>
+    </div>
+  </div>
+
+  {% if catalogo %}
+    <table class="tabla">
+      <thead>
+        <tr>
+          <th>ECO</th>
+          <th>Nombre</th>
+          <th>Familia</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for apertura in catalogo.todas() %}
+          <tr data-eco="{{ apertura.eco }}">
+            <td><code>{{ apertura.eco }}</code></td>
+            <td>
+              <span class="apertura-sangria">{{ "· " * catalogo.profundidad(apertura.eco) }}</span>
+              {{ apertura.nombre }}
+            </td>
+            <td>
+              {% if apertura.padre_id %}
+                {{ apertura.padre_id }}
+              {% else %}
+                <span class="etiqueta">raíz</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="vacio">
+      El catálogo está vacío. El almacenamiento SQLite siembra las aperturas
+      base al arrancar.
+    </p>
+  {% endif %}
+{% endblock %}

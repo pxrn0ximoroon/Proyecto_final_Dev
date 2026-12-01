@@ -7,9 +7,9 @@ controlador, la validación, el visor 3D y la importación CSV.
 
 `app/interface/` **no mueve piezas ni escribe en la base**: valida el texto que
 llega del formulario y delega en `PartidaController`. El controlador se inyecta
-en `crear_app(controlador, leer_fen=..., leer_csv=...)`; así la misma interfaz
-se prueba con `FakeStorage` y corre con `SQLiteStorage`, `JsonStorage` o
-`MemoriaStorage` sin cambiar una ruta.
+en `crear_app(controlador, leer_fen=..., leer_csv=..., exportar_pgn=...)`; así
+la misma interfaz se prueba con `FakeStorage` y corre con `SQLiteStorage`,
+`JsonStorage` o `MemoriaStorage` sin cambiar una ruta.
 
 ```text
 main.py ── arma ──> storage + PartidaController + crear_app
@@ -23,10 +23,14 @@ main.py ── arma ──> storage + PartidaController + crear_app
 
 `app/interface/app.py`:
 
-- `crear_app(controlador, leer_fen=None)` registra el *blueprint* y guarda el
-  controlador y el lector de FEN en `app.extensions`.
+- `crear_app(controlador, leer_fen=None, leer_csv=None, exportar_pgn=None)`
+  registra el *blueprint* y guarda el controlador y los colaboradores en
+  `app.extensions`.
 - `leer_fen` es opcional: solo se usa para dibujar el tablero de los ejercicios.
   Si falta, la página muestra el FEN como texto.
+- `exportar_pgn` también es opcional. Si falta, `GET /exportar/<id>` responde
+  400 con un aviso; `main.py` inyecta `persistence.pgn_io.exportar_pgn` para que
+  la interfaz no importe la capa de persistencia.
 - La `SECRET_KEY` sale de `CHESSLAB_SECRET_KEY`; si no está, usa un valor fijo
   de desarrollo (Flask la necesita para `flash`).
 
@@ -34,24 +38,33 @@ main.py ── arma ──> storage + PartidaController + crear_app
 
 | Método | Ruta | Acción |
 |---|---|---|
-| `GET` | `/` | Lista de partidas y número de ejercicios pendientes. |
+| `GET` | `/` | Lista de partidas, apertura, ejercicios pendientes y resumen de progreso. |
 | `POST` | `/partidas` | Crea una partida desde la posición inicial. |
-| `GET` | `/partidas/<id>` | Visor 3D, historial, análisis y respaldo 2D. |
+| `GET` | `/partidas/<id>` | Visor 3D, historial, análisis, exportar y formulario de apertura. |
 | `GET` | `/partidas/<id>/estado` | Instantánea JSON del estado para el visor. |
 | `POST` | `/partidas/<id>/mover` | Aplica una jugada. |
+| `POST` | `/partidas/<id>/jugada` | Alias de `/mover`, con el mismo comportamiento. |
+| `POST` | `/partidas/<id>/deshacer` | Retira y persiste la última jugada. |
+| `POST` | `/partidas/<id>/apertura` | Asigna una apertura del catálogo ECO (`eco`). |
 | `POST` | `/partidas/<id>/abandonar` | Abandona (color opcional). |
 | `POST` | `/partidas/<id>/analizar` | Lanza el análisis en segundo plano. |
 | `GET` | `/partidas/<id>/analisis` | Progreso del análisis en JSON. |
 | `POST` | `/partidas/<id>/eliminar` | Borra la partida. |
+| `GET` | `/exportar/<id>` | Descarga PGN (o JSON con `?formato=json`). |
 | `GET` | `/importar` | Formulario de importación CSV. |
 | `POST` | `/importar` | Valida el CSV y muestra la vista previa. |
 | `POST` | `/importar/confirmar` | Crea las partidas de la vista previa. |
+| `GET` | `/aperturas` | Catálogo ECO con sangría por profundidad. |
+| `GET` | `/progreso` | Tarjetas de Elo/actividad y errores por tipo/apertura. |
 | `GET` | `/entrenar` | Ejercicios que tocan repasar hoy. |
 | `POST` | `/entrenar/<id>` | Responde un ejercicio y lo reprograma. |
+| `POST` | `/entrenar/<id>/respuesta` | Alias de `/entrenar/<id>`, con el mismo comportamiento. |
 
 `POST` correcto responde `303` y redirige (POST/Redirect/GET): recargar no
 repite la jugada. Las peticiones con `Accept: application/json` o cuerpo JSON
 reciben JSON en la misma ruta; es lo que usa el sondeo del análisis y el visor.
+`GET /exportar/<id>` es la excepción: devuelve el archivo PGN como descarga,
+salvo `?formato=json`. Un formato distinto de `pgn`/`json` es 400.
 
 ## Errores
 
@@ -103,8 +116,31 @@ después la fuente de verdad desde `GET /partidas/<id>/estado`.
   `#tablero-fallback` con tablero plano y los mismos datos del estado.
 - **Análisis**: sondea `GET /partidas/<id>/analisis` mientras el progreso está
   en curso y refresca al terminar. No bloquea la petición.
-- **Deshacer**: botón visible pero deshabilitado; `Partida.deshacer()` existe,
-  pero `PartidaController` no expone el caso de uso (requiere Andrés).
+- **Deshacer**: `#btn-undo` se habilita cuando `historial` no está vacío. Envía
+  `POST /partidas/<id>/deshacer`, refresca el estado y cierra el modal de fin si
+  la partida vuelve a estar en curso. Sin jugadas el servidor responde 200 con
+  `deshecho: null`; no se trata como error.
+- **Exportar**: el enlace del HUD descarga `GET /exportar/<id>` en PGN.
+- **Apertura**: el panel de acciones incluye un `select` con el catálogo ECO y
+  lo envía a `POST /partidas/<id>/apertura`.
+
+### Fluidez y avisos (2026-12-01)
+
+- **Render bajo demanda**: `tablero3d.js` ya no dibuja en cada `requestAnimationFrame`
+  cuando no hay cambios. El bucle se programa con `solicitarRender()` y se
+  detiene al terminar animaciones, arrastre, órbita o bobbing de selección.
+  Con la pestaña oculta se cancela el frame y se reanuda al volver.
+- **Coste por fotograma**: `devicePixelRatio` se limita a 1,5, las sombras bajan
+  a 1024² y `shadowMap.autoUpdate` se desactiva (solo se recalculan cuando
+  cambia la escena, no al orbitar). El bucle usa un `Set` de grupos animados en
+  lugar de recorrer todas las animaciones por cada pieza.
+- **Cartel de turno**: `#status-text` reaparece al aplicar cada estado y se
+  desvanece solo a los 4,6 s (`estado-oculto`). Así “Juegan las Blancas” no
+  queda fijo en pantalla durante toda la partida.
+- **Flashes del servidor**: `.mensajes-flotantes` (por ejemplo “Partida creada.
+  Juegan las blancas.”) se cierran a los 5,2 s con transición y se eliminan del
+  DOM. El aviso de error `#aviso` mantiene su autocierre de 4,2 s.
+- `prefers-reduced-motion` ya desactiva animaciones y transiciones.
 
 ### Corrección de vista (2026-11-30)
 
@@ -163,10 +199,13 @@ renumera en BD; al borrar, el listado recalcula los números. El detalle muestra
 
 `/importar` acepta un archivo o texto pegado, valida con
 `persistence.csv_io.leer_partidas_csv` y muestra una vista previa. Nada se
-guarda hasta `POST /importar/confirmar`. En la confirmación la interfaz usa
+guarda hasta `POST /importar/confirmar`. La fecha que se usa para las filas sin
+`fecha` se inyecta con `crear_app(..., hoy=...)`; en producción es
+`date.today()` y en las pruebas una fecha fija, para que el resultado no dependa
+del día en que se ejecute la suite. En la confirmación la interfaz usa
 `PartidaController.crear_partida` + `mover`, así que las reglas siguen en el
-dominio; si una jugada falla, borra las partidas ya creadas. La fecha del CSV
-no se conserva porque `crear_partida` fija la fecha actual (pendiente del
+dominio; si una jugada falla, borra las partidas ya creadas. La fecha original
+del CSV no se conserva porque `crear_partida` fija la fecha actual (pendiente del
 controlador).
 
 ## Almacenamiento
@@ -195,24 +234,29 @@ copias profundas y orden de listados).
   promoción expandida, `/estado` 200/404, plantilla con estado embebido y
   assets locales sin CDN, respaldo/modales, enlace de retorno, favicon en
   ambas plantillas, numeración tras borrar, paleta CSS exacta, ausencia de
-  motor en JS y `node --check`.
+  motor en JS, autocierre de avisos, render bajo demanda y límites de calidad
+  del 3D, además de `node --check`.
 - `tests/test_persistence_memoria.py`: contrato de `MemoriaStorage`.
 - `tests/test_interface_importar.py`: formulario, vista previa, archivo
-  subido, JSON, confirmación y borrado completo si una jugada falla.
-- `tests/test_main.py`: elección de almacenamiento y app con storage inyectado.
+  subido, JSON, confirmación, fecha inyectada y borrado completo si una jugada
+  falla.
+- `tests/test_interface_extensiones.py`: exportar (PGN/JSON/404/400), deshacer
+  (persistente, sin jugadas, HTML/JSON), catálogo y asignación de apertura,
+  progreso (HTML/JSON) y alias `/jugada` y `/respuesta`.
+- `tests/test_persistence_aperturas.py`: siembra idempotente, enlace
+  padre-hijo, actualización por ECO y padres inexistentes.
+- `tests/test_persistence_pgn.py`: etiquetas, resultado, `SetUp`/`FEN`,
+  numeración con negras, escapado y ancho de línea.
+- `tests/test_main.py`: elección de almacenamiento, app con storage inyectado e
+  inyección del exportador PGN.
 
 ## Pendientes
 
-1. `Apertura` y `Partida.apertura_id`: completan el catálogo de los dos
-   almacenamientos; sin ellos, `listar_aperturas()`/`obtener_apertura()`
-   devuelven vacío.
-2. `Deshacer`: `Partida.deshacer()` existe, falta caso de uso en
-   `PartidaController` (Andrés).
-3. Confirmar el esquema del CSV de importación con Andrés.
-4. Decidir si se añade protección CSRF (requiere dependencia nueva o token
+1. Confirmar el esquema del CSV de importación con Andrés.
+2. Decidir si se añade protección CSRF (requiere dependencia nueva o token
    propio); hoy no hay autenticación ni formularios sensibles.
-5. `FenCodec`: decidir si el lector/escritor de FEN sube a `ports.py`.
-6. `crear_partida` no acepta fecha; la importación no conserva la del CSV.
-7. Verificación visual WebGL cerrada: Chrome + SwiftShader por CDP sin
+3. `FenCodec`: decidir si el lector/escritor de FEN sube a `ports.py`.
+4. `crear_partida` no acepta fecha; la importación no conserva la del CSV.
+5. Verificación visual WebGL cerrada: Chrome + SwiftShader por CDP sin
    excepciones ni 404, canvas activo, 32 piezas y retorno al listado; el
    usuario confirmó además las piezas y el enlace en el navegador local.

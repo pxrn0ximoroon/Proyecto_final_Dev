@@ -7,6 +7,7 @@
      data-url-mover="{{ url_for('chesslab.mover', partida_id=partida.id) }}"
      data-url-estado="{{ url_for('chesslab.estado_partida', partida_id=partida.id) }}"
      data-url-analisis="{{ url_for('chesslab.estado_analisis', partida_id=partida.id) }}"
+     data-url-deshacer="{{ url_for('chesslab.deshacer', partida_id=partida.id) }}"
      data-terminada="{{ 'true' if partida.esta_terminada else 'false' }}">
 
   <div id="canvas-container" aria-hidden="true"></div>
@@ -93,6 +94,21 @@
 
       <details class="bloque-plegable">
         <summary>Acciones</summary>
+        <form class="form-compacto" method="post"
+              action="{{ url_for('chesslab.asignar_apertura', partida_id=partida.id) }}">
+          <label>Apertura
+            <select name="eco" required>
+              <option value="">—</option>
+              {% for apertura in aperturas %}
+                <option value="{{ apertura.eco }}"
+                        {% if partida.apertura and partida.apertura.eco == apertura.eco %}selected{% endif %}>
+                  {{ apertura.eco }} · {{ apertura.nombre }}
+                </option>
+              {% endfor %}
+            </select>
+          </label>
+          <button class="hud-btn" type="submit">Asignar</button>
+        </form>
         {% if not partida.esta_terminada %}
           <form class="form-compacto" method="post"
                 action="{{ url_for('chesslab.abandonar', partida_id=partida.id) }}">
@@ -122,10 +138,13 @@
     </div>
 
     <div class="hud-panel panel-acciones">
-      <button id="btn-undo" class="hud-btn" type="button" disabled
-              title="Pendiente: el controlador todavía no expone deshacer">
+      <button id="btn-undo" class="hud-btn" type="button"
+              {% if not partida.jugadas %}disabled{% endif %}
+              title="Deshacer la última jugada">
         Deshacer
       </button>
+      <a class="hud-btn" href="{{ url_for('chesslab.exportar', partida_id=partida.id) }}"
+         title="Descargar la partida en PGN">Exportar PGN</a>
       <form method="post" action="{{ url_for('chesslab.crear_partida') }}">
         <button class="hud-btn hud-btn-ambar" type="submit">Nueva partida</button>
       </form>
