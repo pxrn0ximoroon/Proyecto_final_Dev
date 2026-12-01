@@ -7,11 +7,13 @@ from datetime import date, timedelta
 import pytest
 
 from app.business_logic.controller import EstadoAnalisis, PartidaController
+from app.business_logic.entidades.apertura import Apertura
 from app.business_logic.entidades.color import Color
 from app.business_logic.entidades.jugada import TipoClasificacion
 from app.business_logic.entidades.movimiento import Movimiento
 from app.business_logic.entidades.posicion import Posicion
 from app.business_logic.errors import (
+    ErrorDominio,
     JugadaIlegalError,
     NoEncontradoError,
     RespuestaInvalidaError,
@@ -25,6 +27,24 @@ FEN_DAMA = "4k3/8/8/3q4/4B3/8/8/4K3 w - - 0 1"
 
 def pos(casilla: str) -> Posicion:
     return Posicion.desde_notacion(casilla)
+
+
+class FakeConAperturas(FakeStorage):
+    """``FakeStorage`` con catálogo ECO para probar aperturas.
+
+    Se define en la prueba (y no en ``fake_storage.py``) para no alterar el
+    doble compartido que usan las pruebas de la interfaz.
+    """
+
+    def __init__(self, aperturas: tuple[Apertura, ...] = ()) -> None:
+        super().__init__()
+        self._aperturas = {apertura.eco: apertura for apertura in aperturas}
+
+    def listar_aperturas(self) -> list[Apertura]:
+        return list(self._aperturas.values())
+
+    def obtener_apertura(self, eco: str) -> Apertura | None:
+        return self._aperturas.get(eco.strip().upper())
 
 
 @pytest.fixture
@@ -92,6 +112,43 @@ def test_jugada_ilegal_no_persiste(crear_controlador):
     assert controlador.obtener_partida(partida.id).jugadas == []
 
 
+def test_crear_partida_usa_el_reloj_inyectado(crear_controlador):
+    controlador, _ = crear_controlador()
+
+    partida = controlador.crear_partida()
+
+    # El reloj de la prueba fija HOY; la hora puede ser la real.
+    assert partida.fecha.date() == HOY
+
+
+def test_deshacer_quita_y_persiste_la_ultima_jugada(crear_controlador):
+    controlador, _ = crear_controlador()
+    partida = controlador.crear_partida()
+    controlador.mover(partida.id, "e2", "e4")
+    controlador.mover(partida.id, "e7", "e5")
+
+    movimiento = controlador.deshacer(partida.id)
+
+    assert (movimiento.origen.notacion, movimiento.destino.notacion) == ("e7", "e5")
+    guardada = controlador.obtener_partida(partida.id)
+    assert [jugada.san for jugada in guardada.jugadas] == ["e4"]
+    assert guardada.turno is Color.NEGRO
+
+
+def test_deshacer_sin_jugadas_devuelve_none(crear_controlador):
+    controlador, _ = crear_controlador()
+    partida = controlador.crear_partida()
+
+    assert controlador.deshacer(partida.id) is None
+    assert controlador.obtener_partida(partida.id).jugadas == []
+
+
+def test_deshacer_en_partida_inexistente(crear_controlador):
+    controlador, _ = crear_controlador()
+    with pytest.raises(NoEncontradoError):
+        controlador.deshacer(99)
+
+
 def test_eliminar_partida(crear_controlador):
     controlador, _ = crear_controlador()
     partida = controlador.crear_partida()
@@ -107,6 +164,86 @@ def test_abandonar(crear_controlador):
     abandonada = controlador.abandonar(partida.id)
 
     assert abandonada.estado.value == "abandono"
+
+
+# ----------------------------------------------------------------------
+# Aperturas
+# ----------------------------------------------------------------------
+def test_catalogo_aperturas_arma_el_arbol(crear_controlador):
+    c20 = Apertura("C20", "Apertura del peón rey")
+    c50 = Apertura("C50", "Apertura italiana", "C20")
+    controlador, _ = crear_controlador(FakeConAperturas((c20, c50)))
+
+    catalogo = controlador.catalogo_aperturas()
+
+    assert len(catalogo) == 2
+    assert catalogo.hijos("C20") == [c50]
+
+
+def test_asignar_apertura_normaliza_y_persiste(crear_controlador):
+    c20 = Apertura("C20", "Apertura del peón rey")
+    controlador, _ = crear_controlador(FakeConAperturas((c20,)))
+    partida = controlador.crear_partida()
+
+    asignada = controlador.asignar_apertura(partida.id, " c20 ")
+
+    assert asignada.apertura == c20
+    assert controlador.obtener_partida(partida.id).apertura == c20
+
+
+def test_asignar_apertura_inexistente_no_cambia_la_partida(crear_controlador):
+    controlador, _ = crear_controlador(FakeConAperturas(()))
+    partida = controlador.crear_partida()
+
+    with pytest.raises(NoEncontradoError):
+        controlador.asignar_apertura(partida.id, "C99")
+
+    assert controlador.obtener_partida(partida.id).apertura is None
+
+
+def test_asignar_apertura_en_partida_inexistente(crear_controlador):
+    c20 = Apertura("C20", "Apertura del peón rey")
+    controlador, _ = crear_controlador(FakeConAperturas((c20,)))
+
+    with pytest.raises(NoEncontradoError):
+        controlador.asignar_apertura(99, "C20")
+
+
+def test_catalogo_vacio_cuando_el_adaptador_no_tiene_datos(crear_controlador):
+    """Un adaptador sin catálogo no debe romper la vista: árbol vacío."""
+    controlador, _ = crear_controlador()
+
+    catalogo = controlador.catalogo_aperturas()
+
+    assert len(catalogo) == 0
+    assert catalogo.raices() == []
+
+
+def test_asignar_apertura_con_eco_vacio_no_cambia_la_partida(crear_controlador):
+    c20 = Apertura("C20", "Apertura del peón rey")
+    controlador, _ = crear_controlador(FakeConAperturas((c20,)))
+    partida = controlador.crear_partida()
+
+    with pytest.raises(NoEncontradoError):
+        controlador.asignar_apertura(partida.id, "   ")
+
+    assert controlador.obtener_partida(partida.id).apertura is None
+
+
+def test_asignar_apertura_rechaza_un_tipo_que_no_es_apertura(crear_controlador):
+    """Si el adaptador devuelve algo que no es del dominio, se avisa, no se guarda."""
+
+    class AdaptadorRoto(FakeStorage):
+        def obtener_apertura(self, eco: str):
+            return "C20"  # type: ignore[return-value]
+
+    controlador, _ = crear_controlador(AdaptadorRoto())
+    partida = controlador.crear_partida()
+
+    with pytest.raises(ErrorDominio):
+        controlador.asignar_apertura(partida.id, "C20")
+
+    assert controlador.obtener_partida(partida.id).apertura is None
 
 
 # ----------------------------------------------------------------------
@@ -283,3 +420,17 @@ def test_resumen_progreso_usa_los_errores_guardados(crear_controlador):
     assert resumen.jugadas == 1
     assert resumen.total_errores == 1
     assert resumen.errores_por_tipo[TipoClasificacion.ERROR_GRAVE] == 1
+
+
+def test_resumen_progreso_agrupa_por_apertura(crear_controlador):
+    c20 = Apertura("C20", "Apertura del peón rey")
+    controlador, _ = crear_controlador(FakeConAperturas((c20,)))
+    partida = partida_con_dama(controlador)
+    controlador.asignar_apertura(partida.id, "C20")
+    controlador.mover(partida.id, "e4", "f3")  # regala el alfil
+    controlador.analizar(partida.id)
+    controlador.esperar_analisis(partida.id)
+
+    resumen = controlador.resumen_progreso()
+
+    assert resumen.errores_por_apertura == {"C20": 1}

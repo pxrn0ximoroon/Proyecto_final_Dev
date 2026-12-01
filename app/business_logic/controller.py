@@ -42,14 +42,20 @@ from datetime import date, datetime, timedelta
 from enum import Enum
 from typing import Callable
 
+from app.business_logic.aperturas import CatalogoAperturas
 from app.business_logic.clasificador import Clasificador
+from app.business_logic.entidades.apertura import Apertura
 from app.business_logic.entidades.color import Color
 from app.business_logic.entidades.ejercicio import Ejercicio
 from app.business_logic.entidades.jugada import Jugada, TipoClasificacion
 from app.business_logic.entidades.movimiento import Movimiento
 from app.business_logic.entidades.partida import Partida
 from app.business_logic.entidades.tablero import Tablero
-from app.business_logic.errors import ErrorDominio, RespuestaInvalidaError
+from app.business_logic.errors import (
+    ErrorDominio,
+    NoEncontradoError,
+    RespuestaInvalidaError,
+)
 from app.business_logic.mazo import Mazo
 from app.business_logic.motor import Motor
 from app.business_logic.ports import BaseStorage
@@ -138,7 +144,7 @@ class PartidaController:
         turno: Color = Color.BLANCO,
     ) -> Partida:
         """Crea y guarda una partida nueva; devuelve la entidad con su id."""
-        partida = Partida(tablero=tablero, turno=turno, fecha=self._ahora())
+        partida = Partida(tablero=tablero, turno=turno, fecha=self._fecha_hora())
         partida.id = self._storage.guardar_partida(partida)
         return partida
 
@@ -168,12 +174,73 @@ class PartidaController:
             self._storage.guardar_partida(partida)
             return jugada
 
+    def deshacer(self, partida_id: int) -> Movimiento | None:
+        """Retira la última jugada, la persiste y devuelve su movimiento.
+
+        Devuelve ``None`` si la partida no tiene jugadas (no es un error:
+        pulsar "deshacer" en una partida vacía es normal). Se hace bajo el
+        lock de la partida para no competir con ``mover`` ni con el análisis.
+        """
+        with self._lock_de(partida_id):
+            partida = self._storage.obtener_partida(partida_id)
+            movimiento = partida.deshacer()
+            if movimiento is not None:
+                self._storage.guardar_partida(partida)
+            return movimiento
+
     def abandonar(self, partida_id: int, color: Color | None = None) -> Partida:
         with self._lock_de(partida_id):
             partida = self._storage.obtener_partida(partida_id)
             partida.abandonar(color)
             self._storage.guardar_partida(partida)
             return partida
+
+    # ------------------------------------------------------------------
+    # Aperturas
+    # ------------------------------------------------------------------
+    def catalogo_aperturas(self) -> CatalogoAperturas:
+        """Construye el árbol ECO con las aperturas del almacenamiento.
+
+        El puerto entrega una lista plana y ``CatalogoAperturas`` la convierte
+        en árbol consultable (familias y variantes). Se arma en cada llamada a
+        partir de una sola consulta porque el catálogo es pequeño; si el
+        adaptador todavía no tiene datos, devuelve un árbol vacío en vez de
+        fallar.
+        """
+        return CatalogoAperturas(self._storage.listar_aperturas())
+
+    def asignar_apertura(self, partida_id: int, eco: str) -> Partida:
+        """Asigna una apertura del catálogo a ``partida_id`` y la guarda.
+
+        El ECO se normaliza (``"c50"`` -> ``"C50"``) para que la interfaz no
+        tenga que conocer el formato del catálogo.
+
+        Lanza
+        -----
+        NoEncontradoError
+            Si la partida no existe o el ECO no está en el catálogo.
+        """
+        with self._lock_de(partida_id):
+            partida = self._storage.obtener_partida(partida_id)
+            apertura = self._apertura(eco)
+            if apertura is None:
+                raise NoEncontradoError(f"No existe la apertura {eco!r}.")
+            partida.apertura = apertura
+            self._storage.guardar_partida(partida)
+            return partida
+
+    def _apertura(self, eco: str) -> Apertura | None:
+        """Busca un ECO en el almacenamiento y comprueba el tipo recibido."""
+        if not isinstance(eco, str) or not eco.strip():
+            return None
+        apertura = self._storage.obtener_apertura(eco.strip().upper())
+        if apertura is None:
+            return None
+        if not isinstance(apertura, Apertura):
+            raise ErrorDominio(
+                "El almacenamiento devolvió una apertura que no es del dominio."
+            )
+        return apertura
 
     # ------------------------------------------------------------------
     # Análisis en segundo plano
@@ -371,7 +438,11 @@ class PartidaController:
     def _hoy(self) -> date:
         return self._reloj()
 
-    @staticmethod
-    def _ahora() -> datetime:
-        """Fecha y hora actuales; se separa para poder inyectar en pruebas."""
-        return datetime.now()
+    def _fecha_hora(self) -> datetime:
+        """Momento de creación usando el reloj inyectado para el día.
+
+        ``reloj`` solo fija la fecha (es lo que necesitan las pruebas de
+        repaso espaciado); la hora real se conserva para ordenar partidas del
+        mismo día. Así ``crear_partida`` no ignora el reloj de las pruebas.
+        """
+        return datetime.combine(self._hoy(), datetime.now().time())
