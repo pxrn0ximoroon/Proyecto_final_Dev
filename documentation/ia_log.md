@@ -358,3 +358,49 @@ Verificado con `git ls-remote`: `origin` y `grupo8` apuntan al mismo SHA en
 - Sin cambios de código ni de lógica de negocio en esta última tarea; solo se
   actualizó el registro documental.
 - Verificación: `git status` limpio y `git ls-remote` igual en ambos remotos.
+
+## 2026-11-30 — Persistencia real, importación CSV y cierre de pendientes propios
+
+Trabajo en `app/persistence/`, `app/interface/`, `main.py`, `tests/`,
+`requirements.txt` y documentación. **Sin cambios en `app/business_logic/`.**
+
+### Entregado
+
+- `app/persistence/sqlite.py`: `SQLiteStorage` une `PartidaRepositorio` y
+  `EjercicioRepositorio` detrás de `BaseStorage`; crea el esquema al instanciar,
+  acepta ruta, `":memory:"` o un `Engine`, usa `StaticPool` para memoria y
+  `cerrar()` libera solo el motor propio.
+- `app/persistence/json_store.py`: `JsonStorage` sobre un archivo JSON con
+  escritura atómica (`.tmp` + `replace`), ids propios, *upsert*, copias frescas
+  y reconstrucción de partidas reproduciendo jugadas desde el FEN inicial.
+- `app/persistence/csv_io.py`: lector CSV provisional que valida cabeceras,
+  agrupa por `partida`, ordena por `orden`, valida fecha/FEN/casillas/promoción
+  y traduce todo a `CsvInvalidoError`.
+- `main.py`: `SQLiteStorage("data/chesslab.db")` por defecto;
+  `CHESSLAB_STORAGE=memoria|json` y `CHESSLAB_DB` permiten demo y pruebas.
+- Interfaz: `GET/POST /importar` (vista previa) y `POST /importar/confirmar`
+  (crea con `crear_partida` + `mover`; si una jugada falla, borra las partidas
+  ya creadas). Enlace **Importar** en la navegación y plantilla nueva.
+- `requirements.txt`: `SQLAlchemy==2.0.58`; README y documentación actualizados.
+- Tests nuevos: `test_persistence_sqlite.py`, `test_persistence_json.py`,
+  `test_persistence_csv.py`, `test_interface_importar.py`, `test_main.py`.
+
+### Verificación
+
+- Entorno principal (Python 3.12.10, SQLAlchemy 2.1.9, pytest 9.2.0):
+  **485 passed** en 32,63 s.
+- Entorno temporal con las versiones fijadas (Flask 3.1.3, SQLAlchemy 2.0.58,
+  pytest 9.1.1): **485 passed** en 31,56 s.
+- Los tres módulos nuevos compilan y pasan un humo de importación.
+- Humo HTTP real en el puerto 5052 con SQLite temporal: `/importar` 200, vista
+  previa correcta, confirmación 200, historial `e4`/`e5` en `/estado` y archivo
+  de base creado.
+
+### Límites conocidos
+
+- `listar_aperturas()`/`obtener_apertura()` siguen devolviendo `[]`/`None`
+  hasta que Andrés entregue la entidad `Apertura`.
+- La importación no conserva la fecha del CSV porque
+  `PartidaController.crear_partida` fija la fecha actual.
+- El esquema CSV es una propuesta pendiente de validación.
+- No se hizo push: los cambios quedan en local a la espera de confirmación.

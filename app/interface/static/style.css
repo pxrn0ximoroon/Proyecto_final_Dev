@@ -218,7 +218,8 @@ label {
 }
 
 input,
-select {
+select,
+textarea {
   background: var(--panel-alto);
   color: var(--texto);
   border: 1px solid var(--borde);
@@ -228,10 +229,43 @@ select {
   min-width: 4.5rem;
 }
 
+textarea {
+  width: 100%;
+  min-height: 10rem;
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.82rem;
+}
+
 input:focus,
-select:focus {
+select:focus,
+textarea:focus {
   outline: 2px solid var(--acento);
   outline-offset: 1px;
+}
+
+.form-importar {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.form-importar label {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.acciones-formulario {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.fen-largo {
+  display: inline-block;
+  max-width: 34ch;
+  overflow-wrap: anywhere;
+  font-size: 0.78rem;
 }
 
 .boton {

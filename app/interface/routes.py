@@ -15,6 +15,8 @@ Convención de respuestas:
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, url_for
 
 from app.business_logic.controller import PartidaController, ProgresoAnalisis
@@ -25,6 +27,9 @@ from app.business_logic.errors import ErrorDominio, NoEncontradoError
 
 from . import validation
 from .tablero import estado_para_json, tablero_para_plantilla
+
+if TYPE_CHECKING:
+    from app.persistence.csv_io import PartidaImportada
 
 __all__ = ["bp"]
 
@@ -47,6 +52,29 @@ def _leer_fen():
     interfaz a importar ``persistence``.
     """
     return current_app.extensions.get("chesslab_leer_fen")
+
+
+def _leer_csv():
+    """Lector de CSV inyectado por ``crear_app`` desde ``main.py``.
+
+    La interfaz no importa ``persistence``: si la aplicación se construyó sin
+    lector, la ruta de importación lo dice en vez de acoplarse a esa capa.
+    """
+    lector = current_app.extensions.get("chesslab_leer_csv")
+    if lector is None:
+        raise ErrorDominio("La importación CSV no está disponible en esta aplicación.")
+    return lector
+
+
+def _texto_csv(datos) -> str:
+    """Devuelve el CSV del archivo subido o del área de texto."""
+    archivo = request.files.get("archivo")
+    if archivo is not None and archivo.filename:
+        try:
+            return archivo.read().decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise ErrorDominio("El archivo CSV debe estar en UTF-8.") from exc
+    return str(datos.get("csv_texto") or "")
 
 
 def _partida(partida_id: int) -> Partida:
@@ -153,6 +181,73 @@ def crear_partida():
         return jsonify(id=partida.id, estado=partida.estado.value), 201
     flash("Partida creada. Juegan las blancas.", "ok")
     return _ir_a_partida(partida.id)
+
+
+# ----------------------------------------------------------------------
+# Importación CSV
+# ----------------------------------------------------------------------
+@bp.get("/importar")
+def importar():
+    """Formulario vacío; la vista previa aparece tras enviar el CSV."""
+    return render_template("importar.html", csv_texto="", partidas=None)
+
+
+@bp.post("/importar")
+def previsualizar_importacion():
+    """Valida el CSV y muestra qué se importaría, sin escribir nada todavía."""
+    texto = _texto_csv(_datos())
+    partidas = _leer_csv()(texto)
+    if _quiere_json():
+        return jsonify(
+            partidas=[
+                {
+                    "clave": partida.clave,
+                    "fecha": partida.fecha.isoformat(),
+                    "fen": partida.fen,
+                    "jugadas": len(partida.movimientos),
+                }
+                for partida in partidas
+            ]
+        )
+    return render_template("importar.html", csv_texto=texto, partidas=partidas)
+
+
+@bp.post("/importar/confirmar")
+def confirmar_importacion():
+    """Crea las partidas con el controlador; si una falla, deshace las creadas.
+
+    La fecha del CSV no se conserva: ``PartidaController.crear_partida`` fija la
+    fecha actual. Es una limitación conocida del contrato del controlador, no
+    una regla que la interfaz pueda saltarse.
+    """
+    texto = str(_datos().get("csv_texto") or "")
+    partidas = _leer_csv()(texto)
+    leer = _leer_fen()
+    if leer is None:
+        raise ErrorDominio("No se puede importar: falta el lector de FEN.")
+
+    creadas: list[int] = []
+    try:
+        for importada in partidas:
+            tablero, turno = leer(importada.fen)
+            partida = _controlador().crear_partida(tablero, turno)
+            creadas.append(partida.id)
+            for movimiento in importada.movimientos:
+                _controlador().mover(
+                    partida.id,
+                    movimiento.origen,
+                    movimiento.destino,
+                    movimiento.promocion,
+                )
+    except Exception:
+        for partida_id in creadas:
+            _controlador().eliminar_partida(partida_id)
+        raise
+
+    if _quiere_json():
+        return jsonify(importadas=len(creadas), ids=creadas), 201
+    flash(f"Importadas {len(creadas)} partida(s).", "ok")
+    return redirect(url_for("chesslab.index"), code=303)
 
 
 @bp.get("/partidas/<int:partida_id>")

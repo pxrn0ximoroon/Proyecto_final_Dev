@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+
+{% block titulo %}Importar partidas · ChessLab{% endblock %}
+
+{% block contenido %}
+  <div class="encabezado-seccion">
+    <div>
+      <h1>Importar partidas</h1>
+      <p class="ayuda">
+        Sube un CSV o pega su contenido. Primero se valida todo; nada se guarda
+        hasta que confirmes la vista previa.
+      </p>
+    </div>
+    <a class="boton" href="{{ url_for('chesslab.index') }}">Volver al listado</a>
+  </div>
+
+  <div class="panel">
+    <form class="form-importar" method="post"
+          action="{{ url_for('chesslab.previsualizar_importacion') }}"
+          enctype="multipart/form-data">
+      <label>
+        Archivo CSV
+        <input type="file" name="archivo" accept=".csv,text/csv">
+      </label>
+
+      <label>
+        o pega el CSV
+        <textarea name="csv_texto" rows="10" spellcheck="false"
+                  placeholder="partida,orden,fecha,fen,origen,destino,promocion">{{ csv_texto }}</textarea>
+      </label>
+
+      <div class="acciones-formulario">
+        <button class="boton primario" type="submit">Validar y previsualizar</button>
+      </div>
+    </form>
+  </div>
+
+  {% if partidas is not none %}
+    <div class="panel">
+      <h2>Vista previa: {{ partidas|length }} partida(s)</h2>
+      <table class="tabla">
+        <thead>
+          <tr>
+            <th>Clave</th>
+            <th>Fecha del CSV</th>
+            <th>Jugadas</th>
+            <th>FEN inicial</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for partida in partidas %}
+            <tr>
+              <td>{{ partida.clave }}</td>
+              <td>{{ partida.fecha.isoformat() }}</td>
+              <td>{{ partida.movimientos|length }}</td>
+              <td><code class="fen-largo">{{ partida.fen }}</code></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+
+      <p class="aviso">
+        La fecha del CSV se muestra como referencia, pero el controlador guarda
+        la fecha de importación. Las jugadas se validan con las reglas del
+        dominio al confirmar; si una falla, no se conserva ninguna partida.
+      </p>
+
+      <form method="post" action="{{ url_for('chesslab.confirmar_importacion') }}">
+        <input type="hidden" name="csv_texto" value="{{ csv_texto }}">
+        <div class="acciones-formulario">
+          <button class="boton primario" type="submit">
+            Importar {{ partidas|length }} partida(s)
+          </button>
+          <a class="boton" href="{{ url_for('chesslab.importar') }}">Empezar de nuevo</a>
+        </div>
+      </form>
+    </div>
+  {% endif %}
+
+  <details class="panel">
+    <summary>Formato esperado</summary>
+    <p class="ayuda">
+      Una fila por jugada. Las filas con la misma clave <code>partida</code> se
+      agrupan y se ordenan por <code>orden</code>. La <code>promocion</code> es
+      opcional y acepta <code>Q</code>, <code>R</code>, <code>B</code> o
+      <code>N</code>.
+    </p>
+    <pre><code>partida,orden,fecha,fen,origen,destino,promocion
+amistoso-1,1,2026-11-30,rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1,e2,e4,
+amistoso-1,2,,rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1,e7,e5,</code></pre>
+  </details>
+{% endblock %}

@@ -4,8 +4,9 @@
 # Flask: servidor web y plantillas Jinja2.
 Flask==3.1.3
 
-# SQLAlchemy: ORM para SQLite (capa persistence).
-SQLAlchemy==2.1.9
+# SQLAlchemy: ORM para SQLite (capa persistence). Se fija 2.0.58 porque es la
+# versión con la que se validó la persistencia y la que pide el contrato 2.0.x.
+SQLAlchemy==2.0.58
 
 # pytest: solo se usa para las pruebas; se instala con el mismo comando porque
 # el proyecto no se publica en PyPI y así un clon nuevo queda listo para probar.

@@ -1,16 +1,15 @@
 # Capa de interfaz (Flask)
 
 Documento de trabajo de Alejandro. Describe las rutas, la inyección del
-controlador, la validación, el visor 3D y lo que falta para conectar el
-almacenamiento real.
+controlador, la validación, el visor 3D y la importación CSV.
 
 ## Principio
 
 `app/interface/` **no mueve piezas ni escribe en la base**: valida el texto que
 llega del formulario y delega en `PartidaController`. El controlador se inyecta
-en `crear_app(controlador, leer_fen=...)`; así la misma interfaz se prueba con
-`FakeStorage`, corre con `MemoriaStorage` y, cuando exista `Apertura`, usará
-`SQLiteStorage` sin cambiar una ruta.
+en `crear_app(controlador, leer_fen=..., leer_csv=...)`; así la misma interfaz
+se prueba con `FakeStorage` y corre con `SQLiteStorage`, `JsonStorage` o
+`MemoriaStorage` sin cambiar una ruta.
 
 ```text
 main.py ── arma ──> storage + PartidaController + crear_app
@@ -44,6 +43,9 @@ main.py ── arma ──> storage + PartidaController + crear_app
 | `POST` | `/partidas/<id>/analizar` | Lanza el análisis en segundo plano. |
 | `GET` | `/partidas/<id>/analisis` | Progreso del análisis en JSON. |
 | `POST` | `/partidas/<id>/eliminar` | Borra la partida. |
+| `GET` | `/importar` | Formulario de importación CSV. |
+| `POST` | `/importar` | Valida el CSV y muestra la vista previa. |
+| `POST` | `/importar/confirmar` | Crea las partidas de la vista previa. |
 | `GET` | `/entrenar` | Ejercicios que tocan repasar hoy. |
 | `POST` | `/entrenar/<id>` | Responde un ejercicio y lo reprograma. |
 
@@ -157,22 +159,31 @@ renumera en BD; al borrar, el listado recalcula los números. El detalle muestra
 `--green-800:#0C7A5F`, `--green-50:#ECFDF5`, `--amber-600:#DA7606`,
 `--amber-800:#BF6A0D`, `--amber-50:#FEFBEA`, `--gray-100:#F2F5FA`.
 
-## Almacenamiento de desarrollo
+## Importación CSV
 
-`app/persistence/memoria.py` implementa `BaseStorage` en diccionarios con el
-mismo contrato que los adaptadores reales: *upsert*, `NoEncontradoError`,
-copias profundas, partidas de la más reciente a la más antigua y pendientes
-ordenados por `(proxima_revision, indice_intervalo, id)`.
+`/importar` acepta un archivo o texto pegado, valida con
+`persistence.csv_io.leer_partidas_csv` y muestra una vista previa. Nada se
+guarda hasta `POST /importar/confirmar`. En la confirmación la interfaz usa
+`PartidaController.crear_partida` + `mover`, así que las reglas siguen en el
+dominio; si una jugada falla, borra las partidas ya creadas. La fecha del CSV
+no se conserva porque `crear_partida` fija la fecha actual (pendiente del
+controlador).
 
-`main.py` arma `MemoriaStorage` + `PartidaController` + `crear_app` y permite
-ejecutar la aplicación hoy:
+## Almacenamiento
+
+`main.py` arma `SQLiteStorage("data/chesslab.db")` + `PartidaController` +
+`crear_app`; las partidas sobreviven al reinicio. El adaptador se elige con
+`CHESSLAB_STORAGE`:
 
 ```powershell
-python main.py
+python main.py                              # SQLite (por defecto)
+$env:CHESSLAB_STORAGE="memoria"; python main.py   # volátil, para demo
+$env:CHESSLAB_STORAGE="json"; python main.py      # archivo JSON portable
 ```
 
-Los datos se pierden al reiniciar. Cuando `Apertura` exista, se cambia
-`MemoriaStorage` por `SQLiteStorage` en `crear_controlador`.
+`CHESSLAB_DB` cambia la ruta. `app/persistence/memoria.py` sigue disponible
+para pruebas y demos con el mismo contrato (*upsert*, `NoEncontradoError`,
+copias profundas y orden de listados).
 
 ## Pruebas
 
@@ -186,19 +197,22 @@ Los datos se pierden al reiniciar. Cuando `Apertura` exista, se cambia
   ambas plantillas, numeración tras borrar, paleta CSS exacta, ausencia de
   motor en JS y `node --check`.
 - `tests/test_persistence_memoria.py`: contrato de `MemoriaStorage`.
+- `tests/test_interface_importar.py`: formulario, vista previa, archivo
+  subido, JSON, confirmación y borrado completo si una jugada falla.
+- `tests/test_main.py`: elección de almacenamiento y app con storage inyectado.
 
 ## Pendientes
 
-1. `Apertura` y `Partida.apertura_id`: bloquean `SQLiteStorage`,
-   `JsonStorage` y el `main.py` de producción.
+1. `Apertura` y `Partida.apertura_id`: completan el catálogo de los dos
+   almacenamientos; sin ellos, `listar_aperturas()`/`obtener_apertura()`
+   devuelven vacío.
 2. `Deshacer`: `Partida.deshacer()` existe, falta caso de uso en
    `PartidaController` (Andrés).
-3. Esquema del CSV de importación.
+3. Confirmar el esquema del CSV de importación con Andrés.
 4. Decidir si se añade protección CSRF (requiere dependencia nueva o token
    propio); hoy no hay autenticación ni formularios sensibles.
 5. `FenCodec`: decidir si el lector/escritor de FEN sube a `ports.py`.
-6. `requirements.txt` sigue fijando `SQLAlchemy==2.1.9`; el objetivo acordado
-   es 2.0.x.
+6. `crear_partida` no acepta fecha; la importación no conserva la del CSV.
 7. Verificación visual WebGL cerrada: Chrome + SwiftShader por CDP sin
    excepciones ni 404, canvas activo, 32 piezas y retorno al listado; el
    usuario confirmó además las piezas y el enlace en el navegador local.

@@ -35,6 +35,7 @@ from .routes import bp
 __all__ = ["crear_app"]
 
 LecturaFen = Callable[[str], tuple[Tablero, Color]]
+LecturaCsv = Callable[[str], list[Any]]
 
 
 def _quiere_json() -> bool:
@@ -81,6 +82,7 @@ def _registrar_errores(app: Flask) -> None:
 def crear_app(
     controlador: PartidaController,
     leer_fen: LecturaFen | None = None,
+    leer_csv: LecturaCsv | None = None,
 ) -> Flask:
     """Construye la aplicación Flask con el controlador inyectado.
 
@@ -93,6 +95,10 @@ def crear_app(
         el tablero de los ejercicios; si falta, la página de entrenamiento
         muestra el FEN como texto. Se inyecta desde ``main.py`` con
         ``persistence.fen_io.leer_fen``.
+    leer_csv:
+        Lector opcional ``texto -> list[PartidaImportada]`` para la vista de
+        importación. Se inyecta desde ``main.py`` con
+        ``persistence.csv_io.leer_partidas_csv``.
     """
     app = Flask(__name__)
     app.config.from_mapping(
@@ -103,6 +109,7 @@ def crear_app(
 
     app.extensions["chesslab_controlador"] = controlador
     app.extensions["chesslab_leer_fen"] = leer_fen
+    app.extensions["chesslab_leer_csv"] = leer_csv
 
     app.register_blueprint(bp)
     _registrar_errores(app)

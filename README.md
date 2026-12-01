@@ -7,7 +7,7 @@ programa su repaso con repetición espaciada (1, 3, 7 y 21 días).
 
 ## Stack
 
-Python 3.14 · Flask 3.1 · SQLAlchemy 2.1 + SQLite · `threading` (análisis en
+Python 3.14 · Flask 3.1 · SQLAlchemy 2.0.58 + SQLite · `threading` (análisis en
 segundo plano) · pytest. Sin motores externos (nada de Stockfish).
 
 ## Arquitectura (puertos y adaptadores)
@@ -32,9 +32,16 @@ python -m pytest
 python main.py        # interfaz en http://127.0.0.1:5000
 ```
 
-`main.py` usa hoy `MemoriaStorage` (los datos se pierden al reiniciar) porque
-`SQLiteStorage` espera la entidad `Apertura`. La interfaz, el controlador y el
-análisis en segundo plano ya funcionan completos.
+`main.py` usa `SQLiteStorage` sobre `data/chesslab.db`: las partidas sobreviven
+al reinicio. Para una demo sin persistencia:
+
+```powershell
+$env:CHESSLAB_STORAGE="memoria"; python main.py
+```
+
+También se puede elegir `CHESSLAB_STORAGE=json` y cambiar la ruta con
+`CHESSLAB_DB`. La importación CSV está en `/importar`: valida, muestra una vista
+previa y solo escribe al confirmar.
 
 ## Estado
 

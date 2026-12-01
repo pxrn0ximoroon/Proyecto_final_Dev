@@ -12,11 +12,16 @@ esquema y lo que sigue bloqueado por la entidad `Apertura` y por el controlador.
 | `app/persistence/mappers.py` | Conversión `Partida`/`Jugada`/`ErrorJugada`/`Ejercicio` ↔ modelos ORM. |
 | `app/persistence/partidas.py` | Repositorio SQLite de partidas (insertar, actualizar, obtener, listar, eliminar). |
 | `app/persistence/ejercicios.py` | Repositorio SQLite de ejercicios (upsert, lectura y repasos pendientes). |
+| `app/persistence/sqlite.py` | `SQLiteStorage`: une los dos repositorios detrás de `BaseStorage`. |
+| `app/persistence/json_store.py` | `JsonStorage`: adaptador portable sobre un archivo JSON atómico. |
+| `app/persistence/csv_io.py` | Lector del CSV de importación (valida y agrupa jugadas). |
 | `app/persistence/memoria.py` | `MemoriaStorage`: adaptador completo en memoria para desarrollo y demo. |
 
-`SQLiteStorage` y `JsonStorage` completos todavía no existen: dependen de
-`Apertura`. `PartidaController` ya llegó en `origin/feat/motor`, así que la
-interfaz está construida y `main.py` corre con `MemoriaStorage` mientras tanto.
+`SQLiteStorage` y `JsonStorage` implementan ya todo `BaseStorage` salvo el
+catálogo de aperturas: `listar_aperturas()` devuelve `[]` y
+`obtener_apertura(eco)` devuelve `None` hasta que exista la entidad `Apertura`
+en `business_logic`. `main.py` usa `SQLiteStorage("data/chesslab.db")` por
+defecto y deja `MemoriaStorage` y `JsonStorage` como opciones de desarrollo.
 
 ## Esquema
 
@@ -103,6 +108,33 @@ existente actualiza; id inexistente lanza `NoEncontradoError`.
 `Mazo.pendientes`: primero lo más atrasado y, si empatan, lo que menos se ha
 repasado. El `id` solo desempata para que la consulta sea determinista.
 
+## Almacenamiento JSON
+
+`JsonStorage` guarda un único objeto con `version`, `siguiente_partida`,
+`siguiente_ejercicio`, `partidas` y `ejercicios`. La escritura es atómica: se
+escribe un `.tmp` y se reemplaza el archivo, de modo que un fallo a mitad no
+deja el JSON truncado. Al cargar una partida se reproduce desde su FEN inicial
+con `Partida.mover` y después se restauran SAN, evaluación, error y estado
+final, igual que el mapper SQLite. Un archivo malformado o una fila corrupta se
+traducen a `ErrorDominio`.
+
+## Importación CSV
+
+`csv_io.leer_partidas_csv(texto)` valida y agrupa sin jugar. Esquema
+**provisional**, pendiente de que Andrés lo confirme:
+
+```csv
+partida,orden,fecha,fen,origen,destino,promocion
+amistoso-1,1,2026-11-30,rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1,e2,e4,
+amistoso-1,2,,rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1,e7,e5,
+```
+
+La interfaz (`GET/POST /importar` y `POST /importar/confirmar`) muestra una
+vista previa y solo escribe al confirmar. Recrea cada partida con
+`PartidaController.crear_partida` + `mover`; si una jugada falla, borra las
+partidas ya creadas para no dejar una importación a medias. La fecha del CSV no
+se conserva porque `crear_partida` fija la fecha actual.
+
 ## Pruebas
 
 ```powershell
@@ -110,10 +142,11 @@ python -m pytest -q
 ```
 
 Cobertura nueva: `tests/test_fen_io.py`, `tests/test_persistence_models.py`,
-`tests/test_persistence_mappers.py`, `tests/test_persistence_partidas.py` y
-`tests/test_persistence_ejercicios.py`. También se ejecutaron las pruebas de
-persistencia con SQLAlchemy 2.0.58 en un entorno temporal, además del 2.1.9 del
-entorno principal.
+`tests/test_persistence_mappers.py`, `tests/test_persistence_partidas.py`,
+`tests/test_persistence_ejercicios.py`, `tests/test_persistence_sqlite.py`,
+`tests/test_persistence_json.py`, `tests/test_persistence_csv.py`,
+`tests/test_interface_importar.py` y `tests/test_main.py`. La suite completa se
+verifica con SQLAlchemy 2.0.58, que es la versión fijada en `requirements.txt`.
 
 ## Pendientes para Andres
 
@@ -121,13 +154,14 @@ entorno principal.
    está cubierto). Es el bloqueo principal.
 2. `Partida.apertura_id` (o la relación que prefiera) para guardar la apertura.
 3. Decisión sobre `FenCodec`: ¿puerto en `ports.py` o utilidad de dominio?
-4. Esquema del CSV de importación (columnas y obligatoriedad).
-5. Cambiar `SQLAlchemy==2.1.9` a `2.0.x` en `requirements.txt` y README.
-6. Contador de jugada completa en `Partida` si se quieren conservar FEN que
+4. Confirmar el esquema del CSV de importación (columnas y obligatoriedad).
+5. Contador de jugada completa en `Partida` si se quieren conservar FEN que
    empiezan en el movimiento 20; hoy `Partida.mover` numera desde 1.
-7. `Ejercicio` no tiene `apertura_id`: si las estadísticas “por apertura” de
+6. `Ejercicio` no tiene `apertura_id`: si las estadísticas “por apertura” de
    `ports.py` se calculan desde los ejercicios, hay que decidir si se agrega el
    campo o si se deriva de las partidas.
+7. `crear_partida` no acepta fecha; por eso la importación no conserva la fecha
+   del CSV.
 
 `PartidaController` ya está resuelto en `origin/feat/motor`; la interfaz y
 `main.py` de desarrollo se construyeron sobre él.
