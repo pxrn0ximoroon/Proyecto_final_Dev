@@ -133,6 +133,24 @@ def test_confirmar_crea_las_partidas_con_sus_jugadas(entorno):
     assert all(partida.fecha.date() == HOY for partida in partidas)
 
 
+def test_confirmar_conserva_la_fecha_original_del_csv(entorno):
+    cliente, controlador, _ = entorno
+    texto = csv_de(
+        f"antigua,1,2024-05-17,{FEN},e2,e4,",
+        f"actual,1,,{FEN},d2,d4,",
+    )
+
+    respuesta = cliente.post(
+        "/importar/confirmar",
+        data={"csv_texto": texto},
+        follow_redirects=True,
+    )
+
+    assert respuesta.status_code == 200
+    fechas = {partida.fecha.date() for partida in controlador.listar_partidas()}
+    assert fechas == {date(2024, 5, 17), HOY}
+
+
 def test_confirmar_con_una_jugada_ilegal_no_deja_nada(entorno):
     cliente, controlador, _ = entorno
     texto = csv_de(

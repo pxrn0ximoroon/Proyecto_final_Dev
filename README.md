@@ -54,14 +54,14 @@ También se puede elegir `CHESSLAB_STORAGE=json` y cambiar la ruta con
   apertura, calculados sobre el análisis ya guardado.
 - **Exportar**: `GET /exportar/<id>` descarga PGN; `?formato=json` devuelve la
   partida serializada.
-- **Importar CSV**: `/importar` valida, muestra una vista previa y solo escribe
-  al confirmar.
+- **Importar CSV**: `/importar` valida, muestra una vista previa, conserva la
+  fecha original de cada partida y solo escribe al confirmar.
 - **Entrenar**: repetición espaciada (1, 3, 7 y 21 días) sobre los errores
   graves convertidos en ejercicios.
 
 ## Estado
 
-v1.0 — entrega: 2 y 3 de diciembre de 2026. Suite: 590 pruebas en Python 3.12 y
+v1.0 — entrega: 2 y 3 de diciembre de 2026. Suite: 594 pruebas en Python 3.12 y
 3.14.
 
 ## Equipo
