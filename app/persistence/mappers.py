@@ -30,6 +30,7 @@ import copy
 from datetime import date
 
 from app.business_logic.entidades.color import Color
+from app.business_logic.entidades.apertura import Apertura
 from app.business_logic.entidades.ejercicio import Ejercicio
 from app.business_logic.entidades.jugada import ErrorJugada, Jugada, TipoClasificacion
 from app.business_logic.entidades.movimiento import Movimiento
@@ -40,6 +41,7 @@ from app.business_logic.entidades.tablero import Tablero
 from app.business_logic.errors import ErrorDominio
 from app.persistence.fen_io import escribir_fen, leer_fen
 from app.persistence.models import (
+    AperturaModelo,
     EjercicioModelo,
     ErrorModelo,
     JugadaModelo,
@@ -47,6 +49,8 @@ from app.persistence.models import (
 )
 
 __all__ = [
+    "apertura_desde_modelo",
+    "datos_de_apertura",
     "datos_de_ejercicio",
     "datos_de_partida",
     "ejercicio_a_modelo",
@@ -62,6 +66,17 @@ __all__ = [
 # ----------------------------------------------------------------------
 # Dominio -> ORM
 # ----------------------------------------------------------------------
+
+
+def datos_de_apertura(apertura: Apertura) -> dict[str, object]:
+    """Campos de la fila ``aperturas`` que no son la relación con el padre.
+
+    El padre se enlaza en el repositorio porque hay que resolver el ECO a la
+    fila real (el modelo usa un ``id`` entero y el dominio usa el ECO).
+    """
+    if not isinstance(apertura, Apertura):
+        raise ErrorDominio("Se esperaba una Apertura para guardarla.")
+    return {"eco": apertura.eco, "nombre": apertura.nombre}
 
 
 def datos_de_partida(
@@ -177,6 +192,24 @@ def ejercicio_a_modelo(ejercicio: Ejercicio) -> EjercicioModelo:
 # ----------------------------------------------------------------------
 
 
+def apertura_desde_modelo(modelo: AperturaModelo) -> Apertura:
+    """Reconstruye una ``Apertura``; el padre se expresa como ECO."""
+    if not isinstance(modelo, AperturaModelo):
+        raise ErrorDominio("Se esperaba una AperturaModelo para cargarla.")
+
+    padre = modelo.padre
+    try:
+        return Apertura(
+            eco=modelo.eco,
+            nombre=modelo.nombre,
+            padre_id=padre.eco if padre is not None else None,
+        )
+    except (ErrorDominio, TypeError, ValueError) as exc:
+        raise ErrorDominio(
+            f"Apertura inválida en la base ({modelo.eco!r}): {exc}"
+        ) from exc
+
+
 def partida_desde_modelo(modelo: PartidaModelo) -> Partida:
     """Reconstruye una ``Partida`` de dominio a partir de su agregado ORM."""
     if not isinstance(modelo, PartidaModelo):
@@ -188,6 +221,11 @@ def partida_desde_modelo(modelo: PartidaModelo) -> Partida:
         turno=turno_inicial,
         fecha=modelo.fecha,
         partida_id=modelo.id,
+        apertura=(
+            apertura_desde_modelo(modelo.apertura)
+            if modelo.apertura is not None
+            else None
+        ),
     )
 
     for fila in sorted(modelo.jugadas, key=lambda jugada: jugada.orden):

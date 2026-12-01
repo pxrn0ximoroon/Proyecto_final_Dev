@@ -17,13 +17,28 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, url_for
+from flask import (
+    Blueprint,
+    Response,
+    current_app,
+    flash,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    url_for,
+)
 
 from app.business_logic.controller import PartidaController, ProgresoAnalisis
+from app.business_logic.entidades.apertura import Apertura
 from app.business_logic.entidades.ejercicio import Ejercicio
 from app.business_logic.entidades.jugada import Jugada
 from app.business_logic.entidades.partida import Partida
-from app.business_logic.errors import ErrorDominio, NoEncontradoError
+from app.business_logic.errors import (
+    EntradaInvalidaError,
+    ErrorDominio,
+    NoEncontradoError,
+)
 
 from . import validation
 from .tablero import estado_para_json, tablero_para_plantilla
@@ -64,6 +79,21 @@ def _leer_csv():
     if lector is None:
         raise ErrorDominio("La importación CSV no está disponible en esta aplicación.")
     return lector
+
+
+def _hoy_csv():
+    """Fecha inyectada para las filas CSV sin fecha, o ``None`` (hoy real)."""
+    return current_app.extensions.get("chesslab_hoy")
+
+
+def _exportar_pgn():
+    """Exportador PGN inyectado por ``crear_app`` desde ``main.py``."""
+    exportador = current_app.extensions.get("chesslab_exportar_pgn")
+    if exportador is None:
+        raise ErrorDominio(
+            "La exportación PGN no está disponible en esta aplicación."
+        )
+    return exportador
 
 
 def _texto_csv(datos) -> str:
@@ -159,6 +189,16 @@ def _ejercicio_json(ejercicio: Ejercicio) -> dict[str, object]:
     }
 
 
+def _apertura_json(apertura: Apertura | None) -> dict[str, object] | None:
+    if apertura is None:
+        return None
+    return {
+        "eco": apertura.eco,
+        "nombre": apertura.nombre,
+        "padre_id": apertura.padre_id,
+    }
+
+
 # ----------------------------------------------------------------------
 # Partidas
 # ----------------------------------------------------------------------
@@ -170,6 +210,7 @@ def index():
         "index.html",
         partidas=controlador.listar_partidas(),
         pendientes=len(controlador.pendientes()),
+        progreso=controlador.resumen_progreso(),
     )
 
 
@@ -196,7 +237,7 @@ def importar():
 def previsualizar_importacion():
     """Valida el CSV y muestra qué se importaría, sin escribir nada todavía."""
     texto = _texto_csv(_datos())
-    partidas = _leer_csv()(texto)
+    partidas = _leer_csv()(texto, hoy=_hoy_csv())
     if _quiere_json():
         return jsonify(
             partidas=[
@@ -221,7 +262,7 @@ def confirmar_importacion():
     una regla que la interfaz pueda saltarse.
     """
     texto = str(_datos().get("csv_texto") or "")
-    partidas = _leer_csv()(texto)
+    partidas = _leer_csv()(texto, hoy=_hoy_csv())
     leer = _leer_fen()
     if leer is None:
         raise ErrorDominio("No se puede importar: falta el lector de FEN.")
@@ -266,6 +307,7 @@ def ver_partida(partida_id: int):
             ultima.movimiento if ultima is not None else None,
         ),
         progreso=_controlador().estado_analisis(partida_id),
+        aperturas=_controlador().catalogo_aperturas().todas(),
     )
 
 
@@ -279,9 +321,49 @@ def estado_partida(partida_id: int):
     return jsonify(estado_para_json(_partida(partida_id)))
 
 
+@bp.get("/exportar/<int:partida_id>")
+def exportar(partida_id: int):
+    """Descarga la partida en PGN o, con ``?formato=json``, como JSON.
+
+    El PGN es el formato por defecto. El nombre del archivo adjunto usa el id,
+    que es estable, y no el número visible, que se renumera al borrar partidas.
+    """
+    partida = _partida(partida_id)
+    pgn = _exportar_pgn()(partida)
+
+    formato = str(request.args.get("formato", "pgn")).strip().lower()
+    if formato == "json" or (formato == "pgn" and _quiere_json()):
+        return jsonify(
+            id=partida.id,
+            fecha=partida.fecha.isoformat(),
+            estado=partida.estado.value,
+            resultado=partida.resultado,
+            apertura=_apertura_json(partida.apertura),
+            jugadas=[_jugada_json(jugada) for jugada in partida.jugadas],
+            pgn=pgn,
+        )
+    if formato != "pgn":
+        raise EntradaInvalidaError(
+            f"Formato de exportación inválido: {formato!r}. Use pgn o json."
+        )
+
+    return Response(
+        pgn,
+        mimetype="application/x-chess-pgn",
+        headers={
+            "Content-Disposition": f'attachment; filename="partida-{partida_id}.pgn"'
+        },
+    )
+
+
+@bp.post("/partidas/<int:partida_id>/jugada")
 @bp.post("/partidas/<int:partida_id>/mover")
 def mover(partida_id: int):
-    """Aplica una jugada; una ilegal devuelve 400 sin tocar la partida."""
+    """Aplica una jugada; una ilegal devuelve 400 sin tocar la partida.
+
+    ``/mover`` es el nombre que usan las plantillas; ``/jugada`` es el alias de
+    la guía, con el mismo comportamiento.
+    """
     datos = _datos()
     origen = validation.casilla(datos.get("origen"), "Casilla de origen")
     destino = validation.casilla(datos.get("destino"), "Casilla de destino")
@@ -291,6 +373,36 @@ def mover(partida_id: int):
     if _quiere_json():
         return jsonify(jugada=_jugada_json(jugada)), 200
     flash(f"Jugada {jugada.san}.", "ok")
+    return _ir_a_partida(partida_id)
+
+
+@bp.post("/partidas/<int:partida_id>/deshacer")
+def deshacer(partida_id: int):
+    """Retira la última jugada y la persiste; sin jugadas no es un error."""
+    movimiento = _controlador().deshacer(partida_id)
+    if _quiere_json():
+        return jsonify(
+            deshecho=movimiento.notacion if movimiento is not None else None
+        ), 200
+    if movimiento is None:
+        flash("No hay jugadas que deshacer.", "ok")
+    else:
+        flash(f"Jugada {movimiento.notacion} deshecha.", "ok")
+    return _ir_a_partida(partida_id)
+
+
+@bp.post("/partidas/<int:partida_id>/apertura")
+def asignar_apertura(partida_id: int):
+    """Asigna al partido una apertura del catálogo ECO."""
+    eco = str(_datos().get("eco") or "").strip().upper()
+    if not eco:
+        raise EntradaInvalidaError("Falta el código ECO de la apertura.")
+    partida = _controlador().asignar_apertura(partida_id, eco)
+    if _quiere_json():
+        return jsonify(
+            id=partida.id, apertura=_apertura_json(partida.apertura)
+        ), 200
+    flash(f"Apertura {partida.apertura.eco}: {partida.apertura.nombre}.", "ok")
     return _ir_a_partida(partida_id)
 
 
@@ -339,6 +451,29 @@ def eliminar(partida_id: int):
 
 
 # ----------------------------------------------------------------------
+# Aperturas y progreso
+# ----------------------------------------------------------------------
+@bp.get("/aperturas")
+def aperturas():
+    """Catálogo ECO como familias (raíces) y sus variantes directas."""
+    catalogo = _controlador().catalogo_aperturas()
+    return render_template(
+        "aperturas.html",
+        catalogo=catalogo,
+        raices=catalogo.raices(),
+    )
+
+
+@bp.get("/progreso")
+def progreso():
+    """Resumen de errores por tipo y apertura, con el Elo estimado."""
+    resumen = _controlador().resumen_progreso()
+    if _quiere_json():
+        return jsonify(resumen.como_dict())
+    return render_template("progreso.html", resumen=resumen)
+
+
+# ----------------------------------------------------------------------
 # Entrenamiento
 # ----------------------------------------------------------------------
 @bp.get("/entrenar")
@@ -368,9 +503,14 @@ def entrenar():
     )
 
 
+@bp.post("/entrenar/<int:ejercicio_id>/respuesta")
 @bp.post("/entrenar/<int:ejercicio_id>")
 def responder_ejercicio(ejercicio_id: int):
-    """Registra la respuesta de un ejercicio y reprograma su repaso."""
+    """Registra la respuesta de un ejercicio y reprograma su repaso.
+
+    ``/entrenar/<id>`` es la ruta del formulario; ``/respuesta`` es el alias de
+    la guía, con el mismo comportamiento.
+    """
     datos = _datos()
     intento = validation.movimiento(
         datos.get("origen"),

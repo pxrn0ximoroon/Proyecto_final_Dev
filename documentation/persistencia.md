@@ -1,7 +1,7 @@
 # Capa de persistencia
 
 Documento de trabajo de Alejandro. Describe lo implementado, las decisiones de
-esquema y lo que sigue bloqueado por la entidad `Apertura` y por el controlador.
+esquema y los puntos que aún dependen de decisiones del equipo.
 
 ## Módulos
 
@@ -15,13 +15,16 @@ esquema y lo que sigue bloqueado por la entidad `Apertura` y por el controlador.
 | `app/persistence/sqlite.py` | `SQLiteStorage`: une los dos repositorios detrás de `BaseStorage`. |
 | `app/persistence/json_store.py` | `JsonStorage`: adaptador portable sobre un archivo JSON atómico. |
 | `app/persistence/csv_io.py` | Lector del CSV de importación (valida y agrupa jugadas). |
+| `app/persistence/aperturas.py` | Catálogo ECO semilla y repositorio SQLite de aperturas. |
+| `app/persistence/pgn_io.py` | Exportación de una partida a PGN (`GET /exportar/<id>`). |
 | `app/persistence/memoria.py` | `MemoriaStorage`: adaptador completo en memoria para desarrollo y demo. |
 
-`SQLiteStorage` y `JsonStorage` implementan ya todo `BaseStorage` salvo el
-catálogo de aperturas: `listar_aperturas()` devuelve `[]` y
-`obtener_apertura(eco)` devuelve `None` hasta que exista la entidad `Apertura`
-en `business_logic`. `main.py` usa `SQLiteStorage("data/chesslab.db")` por
-defecto y deja `MemoriaStorage` y `JsonStorage` como opciones de desarrollo.
+`SQLiteStorage` y `JsonStorage` implementan ya todo `BaseStorage`, incluido el
+catálogo de aperturas. `main.py` usa `SQLiteStorage("data/chesslab.db")` por
+defecto y deja `MemoriaStorage` y `JsonStorage` como opciones de desarrollo. Los
+tres adaptadores siembran el catálogo ECO inicial (26 aperturas) y la operación
+es idempotente; en JSON se siembra en memoria y el archivo solo se escribe en el
+primer guardado real.
 
 ## Esquema
 
@@ -69,8 +72,17 @@ La entidad `Ejercicio` ya existe en `business_logic` y tiene mapeador propio.
 
 ### `aperturas`
 
-Modelada con el esquema del enunciado, pero sin conversión a dominio hasta que
-Andres cree `Apertura`. No se inventa su contrato.
+`id`, `eco` (único), `nombre`, `padre_id`.
+
+- El dominio identifica la apertura por su ECO, pero la tabla conserva el `id`
+  entero del enunciado. `AperturaRepositorio` traduce ECO ↔ `id` y expone el
+  padre como ECO al construir la entidad.
+- `CATALOGO_INICIAL` (26 códigos) se siembra en el arranque. `sembrar` no borra
+  ni pisa nombres existentes: primero inserta los nodos y después enlaza padres,
+  así no depende del orden de la lista.
+- Al guardar una partida con `Partida.apertura`, `PartidaRepositorio` resuelve
+  el ECO al `id` real. Un ECO fuera del catálogo lanza `ErrorDominio` en vez de
+  guardar la partida sin apertura en silencio.
 
 ## FEN
 
@@ -95,8 +107,8 @@ Andres cree `Apertura`. No se inventa su contrato.
    identidad propia en el dominio.
 3. Si el id no existe, lanza `NoEncontradoError`; no inserta con un id ajeno.
 4. `apertura_id=None` en una actualización significa "no tocar la apertura
-   actual". Cuando `Partida` tenga `apertura_id`, se usará el valor de la
-   entidad.
+   actual". Si la entidad trae `Partida.apertura`, se resuelve su ECO al `id`
+   del catálogo; si no, se conserva la que ya tuviera.
 
 ## *Upsert* de ejercicios
 
@@ -111,17 +123,20 @@ repasado. El `id` solo desempata para que la consulta sea determinista.
 ## Almacenamiento JSON
 
 `JsonStorage` guarda un único objeto con `version`, `siguiente_partida`,
-`siguiente_ejercicio`, `partidas` y `ejercicios`. La escritura es atómica: se
-escribe un `.tmp` y se reemplaza el archivo, de modo que un fallo a mitad no
-deja el JSON truncado. Al cargar una partida se reproduce desde su FEN inicial
-con `Partida.mover` y después se restauran SAN, evaluación, error y estado
-final, igual que el mapper SQLite. Un archivo malformado o una fila corrupta se
-traducen a `ErrorDominio`.
+`siguiente_ejercicio`, `partidas`, `ejercicios` y `aperturas`. La escritura es
+atómica: se escribe un `.tmp` y se reemplaza el archivo, de modo que un fallo a
+mitad no deja el JSON truncado. Al cargar una partida se reproduce desde su FEN
+inicial con `Partida.mover` y después se restauran SAN, evaluación, error,
+estado final y apertura, igual que el mapper SQLite. Los archivos anteriores a
+la colección `aperturas` se aceptan y se completan en memoria sin reescribirlos.
+Un archivo malformado o una fila corrupta se traducen a `ErrorDominio`.
 
 ## Importación CSV
 
-`csv_io.leer_partidas_csv(texto)` valida y agrupa sin jugar. Esquema
-**provisional**, pendiente de que Andrés lo confirme:
+`csv_io.leer_partidas_csv(texto, *, hoy=None)` valida y agrupa sin jugar.
+`hoy` permite inyectar la fecha que se usa cuando una fila deja la columna
+`fecha` vacía; sin él se toma `date.today()`. Esquema **provisional**, pendiente
+de que Andrés lo confirme:
 
 ```csv
 partida,orden,fecha,fen,origen,destino,promocion
@@ -134,6 +149,16 @@ vista previa y solo escribe al confirmar. Recrea cada partida con
 `PartidaController.crear_partida` + `mover`; si una jugada falla, borra las
 partidas ya creadas para no dejar una importación a medias. La fecha del CSV no
 se conserva porque `crear_partida` fija la fecha actual.
+
+## Exportación PGN
+
+`pgn_io.exportar_pgn(partida)` devuelve la partida en PGN. Incluye las etiquetas
+obligatorias (`Event`, `Site`, `Date`, `Round`, `White`, `Black`, `Result`), añade
+`ECO`/`Opening` si la partida tiene apertura y `SetUp`/`FEN` si la posición
+inicial no es la estándar. Las líneas se parten a 80 columnas. La ruta
+`GET /exportar/<id>` responde PGN como descarga y JSON con `?formato=json`; el
+exportador se inyecta desde `main.py` para que la interfaz no importe
+`persistence`.
 
 ## Pruebas
 
@@ -148,20 +173,21 @@ Cobertura nueva: `tests/test_fen_io.py`, `tests/test_persistence_models.py`,
 `tests/test_interface_importar.py` y `tests/test_main.py`. La suite completa se
 verifica con SQLAlchemy 2.0.58, que es la versión fijada en `requirements.txt`.
 
-## Pendientes para Andres
+## Pendientes y decisiones abiertas
 
-1. `Apertura` para completar `SQLiteStorage` y `JsonStorage` (`Ejercicio` ya
-   está cubierto). Es el bloqueo principal.
-2. `Partida.apertura_id` (o la relación que prefiera) para guardar la apertura.
-3. Decisión sobre `FenCodec`: ¿puerto en `ports.py` o utilidad de dominio?
-4. Confirmar el esquema del CSV de importación (columnas y obligatoriedad).
-5. Contador de jugada completa en `Partida` si se quieren conservar FEN que
+1. Decisión sobre `FenCodec`: ¿puerto en `ports.py` o utilidad de dominio?
+2. Confirmar el esquema del CSV de importación (columnas y obligatoriedad).
+3. Contador de jugada completa en `Partida` si se quieren conservar FEN que
    empiezan en el movimiento 20; hoy `Partida.mover` numera desde 1.
-6. `Ejercicio` no tiene `apertura_id`: si las estadísticas “por apertura” de
+4. `Ejercicio` no tiene `apertura_id`: si las estadísticas “por apertura” de
    `ports.py` se calculan desde los ejercicios, hay que decidir si se agrega el
    campo o si se deriva de las partidas.
-7. `crear_partida` no acepta fecha; por eso la importación no conserva la fecha
+5. `crear_partida` no acepta fecha; por eso la importación no conserva la fecha
    del CSV.
+
+El catálogo de aperturas (`Apertura`, `Partida.apertura`, `listar_aperturas` y
+`obtener_apertura`) ya está integrado en los tres adaptadores y en
+`PartidaController` (`asignar_apertura`, `catalogo_aperturas`).
 
 `PartidaController` ya está resuelto en `origin/feat/motor`; la interfaz y
 `main.py` de desarrollo se construyeron sobre él.

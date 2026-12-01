@@ -28,6 +28,7 @@ from sqlalchemy.pool import StaticPool
 from app.business_logic.entidades.ejercicio import Ejercicio
 from app.business_logic.entidades.partida import Partida
 from app.business_logic.ports import BaseStorage
+from app.persistence.aperturas import AperturaRepositorio, CATALOGO_INICIAL
 from app.persistence.ejercicios import EjercicioRepositorio
 from app.persistence.models import Base
 from app.persistence.partidas import PartidaRepositorio
@@ -67,6 +68,10 @@ class SQLiteStorage(BaseStorage):
         Base.metadata.create_all(self._motor)
         self._partidas = PartidaRepositorio(self._motor)
         self._ejercicios = EjercicioRepositorio(self._motor)
+        self._aperturas = AperturaRepositorio(self._motor)
+        # El catálogo ECO es dato de referencia, no del usuario: se siembra en
+        # el primer arranque y la operación es idempotente en los siguientes.
+        self._aperturas.sembrar(CATALOGO_INICIAL)
 
     def cerrar(self) -> None:
         """Libera el motor si fue creado por esta instancia."""
@@ -104,12 +109,10 @@ class SQLiteStorage(BaseStorage):
         return self._ejercicios.listar_pendientes(hasta)
 
     # ------------------------------------------------------------------
-    # Aperturas (catálogo todavía inexistente en el dominio)
+    # Aperturas (catálogo ECO)
     # ------------------------------------------------------------------
     def listar_aperturas(self) -> list[Apertura]:
-        """Sin catálogo hasta que ``Apertura`` exista en ``business_logic``."""
-        return []
+        return self._aperturas.listar()
 
     def obtener_apertura(self, eco: str) -> Apertura | None:
-        """Sin catálogo hasta que ``Apertura`` exista en ``business_logic``."""
-        return None
+        return self._aperturas.obtener(eco)

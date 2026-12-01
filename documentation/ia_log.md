@@ -399,8 +399,60 @@ Trabajo en `app/persistence/`, `app/interface/`, `main.py`, `tests/`,
 ### Límites conocidos
 
 - `listar_aperturas()`/`obtener_apertura()` siguen devolviendo `[]`/`None`
-  hasta que Andrés entregue la entidad `Apertura`.
+  hasta que Andrés entregue la entidad `Apertura` (resuelto el 2026-12-01 en la
+  integración de `feat/aperturas-progreso`).
 - La importación no conserva la fecha del CSV porque
   `PartidaController.crear_partida` fija la fecha actual.
 - El esquema CSV es una propuesta pendiente de validación.
 - No se hizo push: los cambios quedan en local a la espera de confirmación.
+
+## 2026-12-01 — Integración de aperturas, deshacer, exportar y progreso
+
+Trabajo sobre `feat/integracion-v1`, creada desde `origin/feat/aperturas-progreso`
+(`9947bd9`). **Sin cambios en `app/business_logic/`**: se consume tal cual el
+trabajo de Andrés. Todo lo nuevo está en `app/persistence/`, `app/interface/`,
+`main.py`, `tests/` y documentación.
+
+### Entregado
+
+- `app/persistence/aperturas.py`: catálogo semilla de 26 aperturas ECO y
+  `AperturaRepositorio`. Traduce ECO <-> `id` entero, enlaza padres por ECO sin
+  depender del orden y la siembra es idempotente.
+- `SQLiteStorage`, `JsonStorage` y `MemoriaStorage` siembran el catálogo y
+  responden `listar_aperturas()`/`obtener_apertura(eco)`; una partida con
+  `apertura` resuelve su ECO al `id` real al guardar. `JsonStorage` mantiene la
+  compatibilidad con archivos anteriores sin la colección `aperturas`.
+- `app/persistence/pgn_io.py`: `exportar_pgn` con etiquetas obligatorias,
+  `ECO`/`Opening`, `SetUp`/`FEN` para posiciones no estándar y líneas de 80
+  columnas.
+- `pedido GET /exportar/<id>`: descarga PGN por defecto y JSON con
+  `?formato=json`; un formato distinto es 400. El exportador se inyecta desde
+  `main.py` para no invertir la dependencia.
+- Rutas nuevas: `POST /partidas/<id>/deshacer`,
+  `POST /partidas/<id>/apertura`, `GET /aperturas` y `GET /progreso`; alias
+  `POST /partidas/<id>/jugada` y `POST /entrenar/<id>/respuesta`.
+- Interfaz: botón **Deshacer** cableado (POST, refresco, habilitado según
+  historial y cierre del modal de fin), enlace **Exportar PGN**, formulario de
+  apertura, columnas y resumen de Elo en el listado, y navegación a
+  **Aperturas** y **Progreso** con sus plantillas.
+- Fix de fecha CSV: `leer_partidas_csv(texto, *, hoy=None)` y
+  `crear_app(..., hoy=...)`; las filas sin `fecha` ya no dependen del día real y
+  la suite es determinista.
+- Tests nuevos: `test_persistence_aperturas.py`, `test_persistence_pgn.py` y
+  `test_interface_extensiones.py`; ampliados mappers, partidas, SQLite, JSON,
+  memoria y `test_main.py`.
+
+### Verificación
+
+- Python 3.12.10 / pytest 9.2.0: **584 passed** en 31,45 s.
+- Python 3.14.7: **584 passed** en 35,98 s.
+- Round-trip de aperturas comprobado en SQLite, JSON y memoria; exportación PGN
+  y JSON cubiertas por pruebas de ruta; deshacer persistido tras recargar.
+
+### Límites conocidos
+
+- La importación sigue sin conservar la fecha original del CSV porque
+  `PartidaController.crear_partida` no acepta fecha.
+- El esquema CSV sigue siendo provisional hasta que Andrés lo valide.
+- No hay protección CSRF; no se añadieron dependencias.
+- Publicado en `origin` y `grupo8` en `feat/integracion-v1` e integrado a `main`.

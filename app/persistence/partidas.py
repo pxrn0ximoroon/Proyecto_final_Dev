@@ -37,7 +37,7 @@ from app.persistence.mappers import (
     partida_a_modelo,
     partida_desde_modelo,
 )
-from app.persistence.models import JugadaModelo, PartidaModelo
+from app.persistence.models import AperturaModelo, JugadaModelo, PartidaModelo
 
 __all__ = ["PartidaRepositorio"]
 
@@ -66,7 +66,8 @@ class PartidaRepositorio:
         try:
             if partida.id is None:
                 with self._fabrica.begin() as sesion:
-                    modelo = partida_a_modelo(partida, apertura_id=apertura_id)
+                    resuelta = self._apertura_id(sesion, partida, apertura_id)
+                    modelo = partida_a_modelo(partida, apertura_id=resuelta)
                     sesion.add(modelo)
                     sesion.flush()
                     nuevo_id = modelo.id
@@ -77,7 +78,8 @@ class PartidaRepositorio:
                 modelo = sesion.get(PartidaModelo, partida.id)
                 if modelo is None:
                     raise NoEncontradoError(f"No existe la partida {partida.id}.")
-                self._actualizar(sesion, modelo, partida, apertura_id)
+                resuelta = self._apertura_id(sesion, partida, apertura_id)
+                self._actualizar(sesion, modelo, partida, resuelta)
                 return modelo.id
         except NoEncontradoError:
             raise
@@ -106,7 +108,7 @@ class PartidaRepositorio:
                 modelo = sesion.scalars(
                     select(PartidaModelo)
                     .where(PartidaModelo.id == partida_id)
-                    .options(_cargar_agregado())
+                    .options(*_cargar_agregado())
                 ).one_or_none()
                 if modelo is None:
                     raise NoEncontradoError(f"No existe la partida {partida_id}.")
@@ -123,7 +125,7 @@ class PartidaRepositorio:
                 modelos = sesion.scalars(
                     select(PartidaModelo)
                     .order_by(PartidaModelo.fecha.desc(), PartidaModelo.id.desc())
-                    .options(_cargar_agregado())
+                    .options(*_cargar_agregado())
                 ).all()
                 return [partida_desde_modelo(modelo) for modelo in modelos]
         except SQLAlchemyError as exc:
@@ -132,6 +134,35 @@ class PartidaRepositorio:
     # ------------------------------------------------------------------
     # Internos
     # ------------------------------------------------------------------
+    def _apertura_id(
+        self,
+        sesion: Session,
+        partida: Partida,
+        apertura_id: int | None,
+    ) -> int | None:
+        """Resuelve el ECO de ``partida.apertura`` al id de la tabla.
+
+        ``apertura_id`` explícito manda (compatibilidad con el contrato
+        anterior). Si la entidad trae una apertura que no está en el catálogo,
+        se falla en vez de guardar la partida sin apertura silenciosamente.
+        """
+        if apertura_id is not None:
+            return apertura_id
+
+        apertura = getattr(partida, "apertura", None)
+        if apertura is None:
+            return None
+
+        modelo = sesion.scalars(
+            select(AperturaModelo).where(AperturaModelo.eco == apertura.eco)
+        ).one_or_none()
+        if modelo is None:
+            raise ErrorDominio(
+                f"La apertura {apertura.eco} no está en el catálogo; "
+                "no se puede guardar la partida."
+            )
+        return modelo.id
+
     def _actualizar(
         self,
         sesion: Session,
@@ -158,5 +189,8 @@ class PartidaRepositorio:
 
 
 def _cargar_agregado():
-    """Carga jugadas y errores en dos consultas, sin N+1."""
-    return selectinload(PartidaModelo.jugadas).selectinload(JugadaModelo.error)
+    """Carga jugadas, errores y apertura en pocas consultas, sin N+1."""
+    return (
+        selectinload(PartidaModelo.jugadas).selectinload(JugadaModelo.error),
+        selectinload(PartidaModelo.apertura).selectinload(AperturaModelo.padre),
+    )

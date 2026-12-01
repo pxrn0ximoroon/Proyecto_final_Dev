@@ -3,7 +3,7 @@
 Los repositorios que delega ya se prueban por separado; aquí se comprueba el
 contrato del adaptador: que cumple ``BaseStorage``, que crea el esquema solo,
 que ``:memory:`` comparte base entre hilos y que un archivo sobrevive a una
-nueva instancia. Las aperturas siguen vacías hasta que exista la entidad.
+nueva instancia. El catálogo ECO se siembra al arrancar y es idempotente.
 """
 
 from __future__ import annotations
@@ -105,7 +105,25 @@ def test_archivo_sobrevive_a_una_nueva_instancia(tmp_path):
     otra.cerrar()
 
 
-def test_copias_profundas_y_aperturas_vacias():
+def test_partida_con_apertura_sobrevive_al_reinicio(tmp_path):
+    ruta = tmp_path / "aperturas.db"
+    storage = SQLiteStorage(ruta)
+    partida = Partida(fecha=datetime(2026, 11, 30, 10, 0))
+    partida.mover("e2", "e4")
+    partida.apertura = storage.obtener_apertura("C50")
+    storage.guardar_partida(partida)
+    storage.cerrar()
+
+    otra = SQLiteStorage(ruta)
+    recuperada = otra.obtener_partida(partida.id)
+
+    assert recuperada.apertura == partida.apertura
+    assert recuperada.apertura.padre_id is None
+    assert len(otra.listar_aperturas()) == 26
+    otra.cerrar()
+
+
+def test_copias_profundas_y_catalogo_sembrado():
     storage = SQLiteStorage(":memory:")
     partida = Partida(fecha=datetime(2026, 11, 30, 10, 0))
     storage.guardar_partida(partida)
@@ -113,6 +131,7 @@ def test_copias_profundas_y_aperturas_vacias():
     partida.abandonar()
 
     assert storage.obtener_partida(partida.id).estado is EstadoPartida.EN_CURSO
-    assert storage.listar_aperturas() == []
-    assert storage.obtener_apertura("C50") is None
+    assert len(storage.listar_aperturas()) == 26
+    assert storage.obtener_apertura("c50").nombre == "Apertura italiana"
+    assert storage.obtener_apertura("Z99") is None
     storage.cerrar()

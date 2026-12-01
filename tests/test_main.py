@@ -20,6 +20,7 @@ from flask import Flask  # noqa: E402
 from app.business_logic.ports import BaseStorage  # noqa: E402
 from app.persistence.json_store import JsonStorage  # noqa: E402
 from app.persistence.memoria import MemoriaStorage  # noqa: E402
+from app.persistence.pgn_io import exportar_pgn  # noqa: E402
 from app.persistence.sqlite import SQLiteStorage  # noqa: E402
 
 
@@ -60,3 +61,10 @@ def test_crear_aplicacion_con_storage_inyectado(tmp_path):
 
     assert respuesta.status_code == 200
     assert isinstance(app.extensions["chesslab_controlador"]._storage, BaseStorage)
+
+
+def test_crear_aplicacion_inyecta_el_exportador_pgn(tmp_path):
+    storage = SQLiteStorage(tmp_path / "exportar.db")
+    app = main.crear_aplicacion(storage)
+
+    assert app.extensions["chesslab_exportar_pgn"] is exportar_pgn

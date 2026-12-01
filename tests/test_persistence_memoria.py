@@ -130,8 +130,9 @@ def test_obtener_ejercicio_inexistente_lanza():
         storage.obtener_ejercicio(42)
 
 
-def test_aperturas_vacias_hasta_que_exista_la_entidad():
+def test_catalogo_sembrado_y_consulta_por_eco():
     storage = MemoriaStorage()
 
-    assert storage.listar_aperturas() == []
-    assert storage.obtener_apertura("C50") is None
+    assert len(storage.listar_aperturas()) == 26
+    assert storage.obtener_apertura("c50").nombre == "Apertura italiana"
+    assert storage.obtener_apertura("Z99") is None

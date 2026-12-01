@@ -68,7 +68,8 @@
     this.urls = {
       mover: raiz.getAttribute("data-url-mover"),
       estado: raiz.getAttribute("data-url-estado"),
-      analisis: raiz.getAttribute("data-url-analisis")
+      analisis: raiz.getAttribute("data-url-analisis"),
+      deshacer: raiz.getAttribute("data-url-deshacer")
     };
 
     this.seleccion = null;
@@ -214,6 +215,13 @@
         }
       });
     }
+
+    var deshacer = document.getElementById("btn-undo");
+    if (deshacer) {
+      deshacer.addEventListener("click", function () {
+        self.deshacer();
+      });
+    }
   };
 
   Vista.prototype.pintarHud = function (estado) {
@@ -245,6 +253,15 @@
 
     this.pintarCapturas(estado);
     this.pintarHistorial(estado);
+    this.actualizarBotonDeshacer(estado);
+  };
+
+  Vista.prototype.actualizarBotonDeshacer = function (estado) {
+    var boton = document.getElementById("btn-undo");
+    if (!boton) {
+      return;
+    }
+    boton.disabled = !(estado.historial && estado.historial.length > 0);
   };
 
   Vista.prototype.textoFinal = function (estado) {
@@ -419,6 +436,12 @@
       setTimeout(function () {
         self.mostrarFin();
       }, 420);
+    } else if (!this.terminada && estabaTerminada) {
+      var fin = document.getElementById("gameover-modal");
+      if (fin) {
+        fin.hidden = true;
+      }
+      this.modalMostrado = null;
     }
   };
 
@@ -518,6 +541,45 @@
       })
       .catch(function (error) {
         self.mostrarAviso(error.message || "No se pudo completar la jugada.", "error");
+        return self.refrescar().catch(function () {});
+      })
+      .then(function () {
+        self.ocupado = false;
+      });
+  };
+
+  Vista.prototype.deshacer = function () {
+    var self = this;
+    if (!this.urls.deshacer || this.ocupado) {
+      return;
+    }
+    this.ocupado = true;
+
+    fetch(this.urls.deshacer, {
+      method: "POST",
+      headers: { Accept: "application/json" }
+    })
+      .then(function (respuesta) {
+        if (respuesta.ok) {
+          return null;
+        }
+        return respuesta
+          .json()
+          .catch(function () {
+            return {};
+          })
+          .then(function (datos) {
+            throw new Error(datos.error || "No se pudo deshacer la jugada.");
+          });
+      })
+      .then(function () {
+        return self.refrescar();
+      })
+      .catch(function (error) {
+        self.mostrarAviso(
+          error.message || "No se pudo deshacer la jugada.",
+          "error"
+        );
         return self.refrescar().catch(function () {});
       })
       .then(function () {

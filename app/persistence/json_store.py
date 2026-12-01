@@ -18,8 +18,9 @@ import json
 import threading
 from datetime import date, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
+from app.business_logic.entidades.apertura import Apertura
 from app.business_logic.entidades.color import Color
 from app.business_logic.entidades.ejercicio import Ejercicio
 from app.business_logic.entidades.jugada import ErrorJugada, TipoClasificacion
@@ -29,11 +30,9 @@ from app.business_logic.entidades.pieza import PIEZAS_PROMOCION, clase_de_pieza
 from app.business_logic.entidades.posicion import Posicion
 from app.business_logic.errors import ErrorDominio, NoEncontradoError
 from app.business_logic.ports import BaseStorage
+from app.persistence.aperturas import CATALOGO_INICIAL
 from app.persistence.fen_io import leer_fen
 from app.persistence.mappers import datos_de_ejercicio, datos_de_partida
-
-if TYPE_CHECKING:
-    from app.business_logic.entidades.apertura import Apertura
 
 __all__ = ["JsonStorage"]
 
@@ -49,6 +48,7 @@ class JsonStorage(BaseStorage):
         # lectura recorra el diccionario mientras otra la modifica o escribe.
         self._lock = threading.RLock()
         self._datos = self._leer()
+        self._sembrar_aperturas()
 
     # ------------------------------------------------------------------
     # Archivo
@@ -61,25 +61,32 @@ class JsonStorage(BaseStorage):
                 "siguiente_ejercicio": 1,
                 "partidas": {},
                 "ejercicios": {},
+                "aperturas": {},
             }
         try:
             datos = json.loads(self._ruta.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
             raise ErrorDominio(f"No se pudo leer el almacenamiento JSON: {exc}") from exc
 
-        esperado = {
+        requeridos = {
             "version",
             "siguiente_partida",
             "siguiente_ejercicio",
             "partidas",
             "ejercicios",
         }
-        if not isinstance(datos, dict) or set(datos) != esperado:
+        if not isinstance(datos, dict) or not requeridos <= set(datos):
             raise ErrorDominio("El archivo JSON no tiene la estructura de ChessLab.")
         if not isinstance(datos["partidas"], dict) or not isinstance(
             datos["ejercicios"], dict
         ):
             raise ErrorDominio("Las colecciones del JSON deben ser objetos.")
+        # Compatibilidad con archivos anteriores a la persistencia de
+        # aperturas: se añade la colección sin reescribir el archivo.
+        if "aperturas" not in datos:
+            datos["aperturas"] = {}
+        if not isinstance(datos["aperturas"], dict):
+            raise ErrorDominio("La colección de aperturas debe ser un objeto.")
         return datos
 
     def _escribir(self) -> None:
@@ -93,6 +100,16 @@ class JsonStorage(BaseStorage):
             temporal.replace(self._ruta)
         except OSError as exc:
             raise ErrorDominio(f"No se pudo guardar el almacenamiento JSON: {exc}") from exc
+
+    def _sembrar_aperturas(self) -> None:
+        """Añade al catálogo las aperturas semilla que falten.
+
+        Se hace en memoria y no se escribe el archivo: igual que el resto del
+        adaptador, el JSON solo se crea en el primer guardado real.
+        """
+        aperturas = self._datos["aperturas"]
+        for apertura in CATALOGO_INICIAL:
+            aperturas.setdefault(apertura.eco, _apertura_a_dict(apertura))
 
     # ------------------------------------------------------------------
     # Partidas
@@ -115,12 +132,12 @@ class JsonStorage(BaseStorage):
             fila = self._datos["partidas"].get(str(partida_id))
             if fila is None:
                 raise NoEncontradoError(f"No existe la partida {partida_id}.")
-            return _partida_desde_dict(fila)
+            return _partida_desde_dict(fila, self._datos["aperturas"])
 
     def listar_partidas(self) -> list[Partida]:
         with self._lock:
             partidas = [
-                _partida_desde_dict(fila)
+                _partida_desde_dict(fila, self._datos["aperturas"])
                 for fila in self._datos["partidas"].values()
             ]
         partidas.sort(
@@ -186,15 +203,23 @@ class JsonStorage(BaseStorage):
         return pendientes
 
     # ------------------------------------------------------------------
-    # Aperturas (catálogo todavía inexistente en el dominio)
+    # Aperturas (catálogo ECO)
     # ------------------------------------------------------------------
     def listar_aperturas(self) -> list[Apertura]:
-        """Sin catálogo hasta que ``Apertura`` exista en ``business_logic``."""
-        return []
+        with self._lock:
+            return [
+                _apertura_desde_dict(datos)
+                for _, datos in sorted(self._datos["aperturas"].items())
+            ]
 
     def obtener_apertura(self, eco: str) -> Apertura | None:
-        """Sin catálogo hasta que ``Apertura`` exista en ``business_logic``."""
-        return None
+        if not isinstance(eco, str) or not eco.strip():
+            return None
+        with self._lock:
+            datos = self._datos["aperturas"].get(eco.strip().upper())
+            if datos is None:
+                return None
+            return _apertura_desde_dict(datos)
 
 
 # ----------------------------------------------------------------------
@@ -209,6 +234,7 @@ def _partida_a_dict(partida: Partida) -> dict[str, Any]:
         "estado": datos["estado"],
         "ganador": datos["ganador"],
         "fen_inicial": datos["fen_inicial"],
+        "apertura": partida.apertura.eco if partida.apertura is not None else None,
         "jugadas": [_jugada_a_dict(jugada) for jugada in partida.jugadas],
     }
 
@@ -234,15 +260,27 @@ def _jugada_a_dict(jugada) -> dict[str, Any]:
     }
 
 
-def _partida_desde_dict(fila: dict[str, Any]) -> Partida:
+def _partida_desde_dict(
+    fila: dict[str, Any], aperturas: dict[str, Any]
+) -> Partida:
     try:
         fecha = datetime.fromisoformat(fila["fecha"])
         tablero, turno = leer_fen(fila["fen_inicial"])
+        eco = fila.get("apertura")
+        apertura = None
+        if eco is not None:
+            datos = aperturas.get(str(eco))
+            if datos is None:
+                raise ErrorDominio(
+                    f"La partida apunta a una apertura desconocida ({eco})."
+                )
+            apertura = _apertura_desde_dict(datos)
         partida = Partida(
             tablero=tablero,
             turno=turno,
             fecha=fecha,
             partida_id=int(fila["id"]),
+            apertura=apertura,
         )
         for jugada_fila in fila["jugadas"]:
             _reproducir_jugada(partida, jugada_fila)
@@ -292,6 +330,28 @@ def _restaurar_estado(partida: Partida, fila: dict[str, Any]) -> None:
         raise ErrorDominio(f"La partida está en {estado.value} y no puede tener ganador.")
     partida.estado = estado
     partida.ganador = ganador
+
+
+# ----------------------------------------------------------------------
+# Serialización de aperturas
+# ----------------------------------------------------------------------
+def _apertura_a_dict(apertura: Apertura) -> dict[str, Any]:
+    return {
+        "eco": apertura.eco,
+        "nombre": apertura.nombre,
+        "padre_id": apertura.padre_id,
+    }
+
+
+def _apertura_desde_dict(fila: dict[str, Any]) -> Apertura:
+    try:
+        return Apertura(
+            eco=fila["eco"],
+            nombre=fila["nombre"],
+            padre_id=fila.get("padre_id"),
+        )
+    except (ErrorDominio, KeyError, TypeError, ValueError) as exc:
+        raise ErrorDominio(f"Apertura corrupta en el almacenamiento JSON: {exc}") from exc
 
 
 # ----------------------------------------------------------------------

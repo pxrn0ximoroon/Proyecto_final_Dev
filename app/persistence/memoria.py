@@ -16,15 +16,13 @@ from __future__ import annotations
 
 import copy
 from datetime import date
-from typing import TYPE_CHECKING
 
+from app.business_logic.entidades.apertura import Apertura
 from app.business_logic.entidades.ejercicio import Ejercicio
 from app.business_logic.entidades.partida import Partida
 from app.business_logic.errors import NoEncontradoError
 from app.business_logic.ports import BaseStorage
-
-if TYPE_CHECKING:
-    from app.business_logic.entidades.apertura import Apertura
+from app.persistence.aperturas import CATALOGO_INICIAL
 
 __all__ = ["MemoriaStorage"]
 
@@ -35,6 +33,9 @@ class MemoriaStorage(BaseStorage):
     def __init__(self) -> None:
         self._partidas: dict[int, Partida] = {}
         self._ejercicios: dict[int, Ejercicio] = {}
+        self._aperturas: dict[str, Apertura] = {
+            apertura.eco: apertura for apertura in CATALOGO_INICIAL
+        }
         self._siguiente_partida = 1
         self._siguiente_ejercicio = 1
 
@@ -108,12 +109,12 @@ class MemoriaStorage(BaseStorage):
         return [copy.deepcopy(ejercicio) for ejercicio in pendientes]
 
     # ------------------------------------------------------------------
-    # Aperturas (catálogo todavía inexistente en el dominio)
+    # Aperturas (catálogo ECO)
     # ------------------------------------------------------------------
     def listar_aperturas(self) -> list[Apertura]:
-        """Sin catálogo hasta que ``Apertura`` exista en ``business_logic``."""
-        return []
+        return [self._aperturas[eco] for eco in sorted(self._aperturas)]
 
     def obtener_apertura(self, eco: str) -> Apertura | None:
-        """Sin catálogo hasta que ``Apertura`` exista en ``business_logic``."""
-        return None
+        if not isinstance(eco, str) or not eco.strip():
+            return None
+        return self._aperturas.get(eco.strip().upper())

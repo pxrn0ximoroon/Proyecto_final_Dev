@@ -189,7 +189,26 @@ def test_json_malformado_y_fila_corrupt_dan_error_de_dominio(tmp_path):
         storage.listar_partidas()
 
 
-def test_aperturas_vacias_hasta_que_exista_la_entidad(tmp_path):
+def test_catalogo_sembrado_y_consulta_por_eco(tmp_path):
     storage = JsonStorage(tmp_path / "chesslab.json")
-    assert storage.listar_aperturas() == []
-    assert storage.obtener_apertura("C50") is None
+    aperturas = storage.listar_aperturas()
+
+    assert len(aperturas) == 26
+    assert aperturas[0].eco == "A00"
+    assert storage.obtener_apertura("c50").nombre == "Apertura italiana"
+    assert storage.obtener_apertura("Z99") is None
+
+
+def test_partida_con_apertura_sobrevive_al_reinicio(tmp_path):
+    ruta = tmp_path / "chesslab.json"
+    storage = JsonStorage(ruta)
+    partida = Partida(fecha=datetime(2026, 11, 30, 10, 0))
+    partida.mover("e2", "e4")
+    partida.apertura = storage.obtener_apertura("C50")
+    storage.guardar_partida(partida)
+
+    otra = JsonStorage(ruta)
+    recuperada = otra.obtener_partida(partida.id)
+
+    assert recuperada.apertura == partida.apertura
+    assert recuperada.jugadas[0].san == "e4"

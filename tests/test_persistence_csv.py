@@ -65,6 +65,30 @@ def test_acepta_bom_y_espacios_en_las_cabeceras():
     assert leer_partidas_csv(texto)[0].clave == "p"
 
 
+def test_la_fecha_vacia_usa_el_hoy_inyectado():
+    texto = csv_de(f"p,1,,{FEN},e2,e4,")
+
+    assert leer_partidas_csv(texto, hoy=date(2026, 11, 30))[0].fecha == date(
+        2026, 11, 30
+    )
+
+
+def test_la_fecha_explicita_gana_sobre_el_hoy_inyectado():
+    texto = csv_de(f"p,1,2020-01-02,{FEN},e2,e4,")
+
+    assert leer_partidas_csv(texto, hoy=date(2026, 11, 30))[0].fecha == date(
+        2020, 1, 2
+    )
+
+
+def test_hoy_no_acepta_algo_que_no_sea_fecha():
+    with pytest.raises(CsvInvalidoError, match="'hoy'"):
+        leer_partidas_csv(
+            csv_de(f"p,1,,{FEN},e2,e4,"),
+            hoy="2026-11-30",  # type: ignore[arg-type]
+        )
+
+
 @pytest.mark.parametrize(
     ("texto", "motivo"),
     [
