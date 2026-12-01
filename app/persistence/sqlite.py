@@ -5,10 +5,10 @@ Junta los dos repositorios ya probados (``PartidaRepositorio`` y
 Así la interfaz no conoce SQLAlchemy y el controlador puede cambiar de
 ``MemoriaStorage`` a este adaptador sin modificarse.
 
-El catálogo de aperturas todavía no existe en ``business_logic``. Los métodos
-correspondientes devuelven ``[]``/``None`` con el mismo criterio que
-``MemoriaStorage``: se completarán cuando Andrés entregue la entidad, sin
-cambiar la firma de este adaptador.
+El catálogo ECO se guarda en su propia tabla y se siembra de forma idempotente
+al construir el adaptador (``CATALOGO_INICIAL``). ``PartidaRepositorio``
+traduce entre el eco de dominio y la clave entera de la tabla, de modo que las
+partidas conservan su apertura sin que la interfaz conozca el esquema.
 
 El motor acepta una ruta, ``":memory:"`` o un ``Engine`` ya creado. Para el
 caso en memoria se usa ``StaticPool`` y se desactiva ``check_same_thread``

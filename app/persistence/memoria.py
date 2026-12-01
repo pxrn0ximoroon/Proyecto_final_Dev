@@ -1,15 +1,15 @@
 """Almacenamiento en memoria que implementa el puerto ``BaseStorage``.
 
-Para qué sirve: tener una aplicación Flask **ejecutable hoy**, sin esperar a
-que exista la entidad ``Apertura`` (que es lo único que falta para cerrar
-``SQLiteStorage`` y ``JsonStorage``). No es un *stub*: cumple el mismo contrato
-que los adaptadores reales (upsert, copias profundas, orden de listados y
-errores de dominio), así que la interfaz y el controlador se prueban contra el
-mismo comportamiento que tendrán con SQLite.
+Para qué sirve: ejecutar demos y pruebas sin tocar disco. No es un *stub*:
+cumple el mismo contrato que los adaptadores reales (upsert, copias profundas,
+orden de listados, catálogo ECO y errores de dominio), así que la interfaz y el
+controlador se prueban contra el mismo comportamiento que tendrán con SQLite.
+El catálogo de aperturas se siembra con ``CATALOGO_INICIAL`` en el constructor
+y se guarda en memoria igual que el resto de entidades.
 
-Los datos viven mientras viva el proceso. Al reiniciar se pierden, por eso no
-se usa en producción: ``main.py`` lo elige como adaptador de desarrollo y lo
-cambiará por ``SQLiteStorage`` cuando el catálogo de aperturas esté disponible.
+Los datos viven mientras viva el proceso. Al reiniciar se pierden, por eso
+``main.py`` usa ``SQLiteStorage`` por defecto; este adaptador solo se elige con
+``CHESSLAB_STORAGE=memoria`` para una demo o una prueba.
 """
 
 from __future__ import annotations

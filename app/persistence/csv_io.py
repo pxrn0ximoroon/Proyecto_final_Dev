@@ -91,6 +91,10 @@ def leer_partidas_csv(
             raise CsvInvalidoError(
                 "Cabeceras incorrectas. Se esperan: " + ",".join(CABECERAS) + "."
             )
+        # ``DictReader`` usa los nombres originales como claves; se normalizan
+        # para que una cabecera con espacios no pase la validación y luego
+        # reviente con ``KeyError`` al leer la primera fila.
+        lector.fieldnames = cabeceras
 
         grupos: dict[str, dict[str, object]] = {}
         orden_de_entrada: list[str] = []

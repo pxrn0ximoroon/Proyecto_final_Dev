@@ -60,9 +60,13 @@ def test_promocion_se_normaliza_a_mayuscula():
 
 
 def test_acepta_bom_y_espacios_en_las_cabeceras():
-    texto = "\ufeff" + CABECERA + f"\n p , 1 , , {FEN} , e2 , e4 , \n"
+    cabecera = " partida , orden , fecha , fen , origen , destino , promocion "
+    texto = "\ufeff" + cabecera + f"\n p , 1 , , {FEN} , e2 , e4 , \n"
 
-    assert leer_partidas_csv(texto)[0].clave == "p"
+    partida = leer_partidas_csv(texto)[0]
+
+    assert partida.clave == "p"
+    assert partida.movimientos[0].notacion == "e2-e4"
 
 
 def test_la_fecha_vacia_usa_el_hoy_inyectado():

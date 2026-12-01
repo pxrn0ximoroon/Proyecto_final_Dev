@@ -161,6 +161,12 @@ input {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.estado-linea.estado-oculto {
+  opacity: 0;
+  transform: translateY(-4px);
 }
 
 .insignia-jaque {
@@ -722,6 +728,13 @@ input {
   padding: 0;
   list-style: none;
   width: min(92vw, 520px);
+  transition: opacity 0.4s ease, transform 0.4s ease;
+}
+
+.mensajes-flotantes.mensajes-saliendo {
+  opacity: 0;
+  transform: translate(-50%, -8px);
+  pointer-events: none;
 }
 
 .mensajes-flotantes .mensaje {

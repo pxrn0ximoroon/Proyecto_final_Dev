@@ -118,8 +118,9 @@ def jugadas_a_modelo(partida: Partida) -> list[JugadaModelo]:
 def partida_a_modelo(partida: Partida, *, apertura_id: int | None = None) -> PartidaModelo:
     """Convierte una ``Partida`` completa en un agregado ORM nuevo.
 
-    ``apertura_id`` se recibe aparte porque la entidad ``Partida`` todavía no
-    tiene relación con ``Apertura``; cuando la tenga, este parámetro sobra.
+    ``apertura_id`` es el id ya resuelto contra el catálogo ECO. Se acepta
+    aparte para que el repositorio pueda reutilizar el mapper al insertar y al
+    actualizar sin depender de una sesión abierta aquí.
     """
     datos = datos_de_partida(partida, apertura_id=apertura_id)
     modelo = PartidaModelo(id=partida.id, **datos)

@@ -126,6 +126,31 @@ def test_mover_casilla_invalida_devuelve_400(entorno):
     assert "Casilla de origen inválida" in respuesta.get_data(as_text=True)
 
 
+@pytest.mark.parametrize(
+    "cuerpo",
+    [
+        {"origen": 5, "destino": "e4"},
+        {"origen": ["e2"], "destino": "e4"},
+        {"origen": "e2", "destino": "e4", "promocion": 3},
+        {"origen": "e2", "destino": "e4", "promocion": {"letra": "Q"}},
+    ],
+)
+def test_mover_json_con_tipos_raros_devuelve_400(entorno, cuerpo):
+    """Un JSON mal tipado es entrada inválida, nunca un 500 por ``.strip()``."""
+    cliente, controlador, _ = entorno
+    partida = controlador.crear_partida()
+
+    respuesta = cliente.post(
+        f"/partidas/{partida.id}/mover",
+        json=cuerpo,
+        headers={"Accept": "application/json"},
+    )
+
+    assert respuesta.status_code == 400
+    assert "codigo" in respuesta.get_json()
+    assert controlador.obtener_partida(partida.id).jugadas == []
+
+
 def test_mover_responde_json_si_se_pide(entorno):
     cliente, controlador, _ = entorno
     partida = controlador.crear_partida()

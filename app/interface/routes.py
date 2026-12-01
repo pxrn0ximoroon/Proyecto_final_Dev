@@ -393,7 +393,7 @@ def deshacer(partida_id: int):
 
 @bp.post("/partidas/<int:partida_id>/apertura")
 def asignar_apertura(partida_id: int):
-    """Asigna al partido una apertura del catálogo ECO."""
+    """Asigna a la partida una apertura del catálogo ECO."""
     eco = str(_datos().get("eco") or "").strip().upper()
     if not eco:
         raise EntradaInvalidaError("Falta el código ECO de la apertura.")

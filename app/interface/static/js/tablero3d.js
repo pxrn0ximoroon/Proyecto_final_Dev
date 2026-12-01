@@ -86,6 +86,8 @@
     this.pendientePromocion = null;
     this.modalMostrado = null;
     this.avisoTimer = null;
+    this.estadoTimer = null;
+    this.mensajesTimer = null;
     this.analisisTimer = null;
 
     /* 3D */
@@ -96,6 +98,9 @@
     this.animaciones = [];
     this.entradas = [];
     this.salidas = [];
+    this.necesitaRender = true;
+    this.rafId = null;
+    this.pausado = false;
 
     /* 2D */
     this.fbTablero = null;
@@ -222,12 +227,35 @@
         self.deshacer();
       });
     }
+
+    this.programarCierreMensajes();
+  };
+
+  Vista.prototype.programarCierreMensajes = function () {
+    var lista = document.querySelector(".mensajes-flotantes");
+    if (!lista) {
+      return;
+    }
+    if (this.mensajesTimer) {
+      clearTimeout(this.mensajesTimer);
+    }
+    this.mensajesTimer = setTimeout(function () {
+      lista.classList.add("mensajes-saliendo");
+      var quitar = function () {
+        if (lista.parentNode) {
+          lista.parentNode.removeChild(lista);
+        }
+      };
+      lista.addEventListener("transitionend", quitar, { once: true });
+      setTimeout(quitar, 600);
+    }, 5200);
   };
 
   Vista.prototype.pintarHud = function (estado) {
     var texto = document.getElementById("status-text");
     var ficha = document.getElementById("turn-indicator");
     var insignia = document.getElementById("check-badge");
+    var self = this;
 
     if (texto) {
       if (estado.terminada) {
@@ -238,6 +266,14 @@
           estado.turno_nombre +
           (estado.en_jaque ? " · ¡Jaque!" : "");
       }
+      texto.classList.remove("estado-oculto");
+      if (this.estadoTimer) {
+        clearTimeout(this.estadoTimer);
+      }
+      this.estadoTimer = setTimeout(function () {
+        texto.classList.add("estado-oculto");
+        self.estadoTimer = null;
+      }, 4600);
     }
 
     if (ficha) {
@@ -757,9 +793,13 @@
       powerPreference: "high-performance"
     });
     this.renderer.setSize(ancho, alto);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // La luz no se mueve: las sombras solo se recalculan cuando cambia la
+    // escena, no en cada fotograma de órbita o zoom.
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     contenedor.appendChild(this.renderer.domElement);
@@ -797,7 +837,8 @@
 
     this.reloj = new THREE.Clock();
     this.bucle = this.bucle.bind(this);
-    requestAnimationFrame(this.bucle);
+    this.conectarVisibilidad();
+    this.solicitarRender();
   };
 
   Vista.prototype.activarRespaldo = function () {
@@ -886,8 +927,8 @@
     var luz = new THREE.DirectionalLight(PALETA.white, 1.05);
     luz.position.set(6.5, 13, 5.5);
     luz.castShadow = true;
-    luz.shadow.mapSize.width = 2048;
-    luz.shadow.mapSize.height = 2048;
+    luz.shadow.mapSize.width = 1024;
+    luz.shadow.mapSize.height = 1024;
     luz.shadow.camera.near = 2;
     luz.shadow.camera.far = 28;
     luz.shadow.camera.left = -6.2;
@@ -1290,6 +1331,7 @@
      Sincronización visual con el estado del servidor
      ------------------------------------------------------------------- */
   Vista.prototype.sincronizar3d = function (estado, animar) {
+    this.renderer.shadowMap.needsUpdate = true;
     var nuevas = new Map();
     (estado.filas || []).forEach(function (fila) {
       fila.forEach(function (celda) {
@@ -1439,6 +1481,7 @@
       duracion: duracion || 0.3,
       t: 0
     });
+    this.solicitarRender();
   };
 
   /* -------------------------------------------------------------------
@@ -1448,6 +1491,7 @@
     if (!this.estado || !this.casillas) {
       return;
     }
+    this.solicitarRender();
     var THREE = this.THREE;
 
     this.casillas.forEach(function (casilla) {
@@ -1556,6 +1600,20 @@
     dom.addEventListener("contextmenu", function (evento) {
       evento.preventDefault();
     });
+    dom.addEventListener(
+      "wheel",
+      function () {
+        self.solicitarRender();
+      },
+      { passive: true }
+    );
+    dom.addEventListener(
+      "pointerdown",
+      function () {
+        self.solicitarRender();
+      },
+      { passive: true }
+    );
   };
 
   Vista.prototype.alPulsar = function (evento, dom) {
@@ -1635,6 +1693,8 @@
     this.arrastre.grupo.position.x = punto.x + this.arrastre.desfase.x;
     this.arrastre.grupo.position.z = punto.z + this.arrastre.desfase.z;
     this.arrastre.grupo.position.y = 0.22;
+    this.renderer.shadowMap.needsUpdate = true;
+    this.solicitarRender();
   };
 
   Vista.prototype.alSoltar = function (evento, dom) {
@@ -1725,7 +1785,39 @@
       self.camara.aspect = ancho / alto;
       self.camara.updateProjectionMatrix();
       self.renderer.setSize(ancho, alto);
+      self.solicitarRender();
     });
+  };
+
+  Vista.prototype.conectarVisibilidad = function () {
+    var self = this;
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) {
+        self.pausado = true;
+        if (self.rafId !== null) {
+          cancelAnimationFrame(self.rafId);
+          self.rafId = null;
+        }
+        return;
+      }
+      self.pausado = false;
+      if (self.reloj) {
+        self.reloj.getDelta();
+      }
+      self.solicitarRender();
+    });
+  };
+
+  Vista.prototype.programarBucle = function () {
+    if (this.rafId !== null || this.pausado || !this.renderer) {
+      return;
+    }
+    this.rafId = requestAnimationFrame(this.bucle);
+  };
+
+  Vista.prototype.solicitarRender = function () {
+    this.necesitaRender = true;
+    this.programarBucle();
   };
 
   Vista.prototype.moverCamara = function (preset) {
@@ -1749,15 +1841,19 @@
       t: 0,
       duracion: 0.65
     };
+    this.solicitarRender();
   };
 
   Vista.prototype.bucle = function () {
-    if (this.modo !== "3d") {
+    this.rafId = null;
+    if (this.modo !== "3d" || this.pausado) {
       return;
     }
-    requestAnimationFrame(this.bucle);
-    var THREE = this.THREE;
     var dt = Math.min(this.reloj.getDelta(), 0.05);
+    var renderizar = this.necesitaRender;
+    this.necesitaRender = false;
+    var escenaCambiada = false;
+    var animados = new Set();
     var self = this;
 
     for (var i = this.animaciones.length - 1; i >= 0; i -= 1) {
@@ -1767,9 +1863,13 @@
       var ease = 1 - Math.pow(1 - t, 3);
       animacion.grupo.position.lerpVectors(animacion.desde, animacion.hasta, ease);
       animacion.grupo.position.y += Math.sin(t * Math.PI) * animacion.arco;
+      renderizar = true;
+      escenaCambiada = true;
       if (t >= 1) {
         animacion.grupo.position.copy(animacion.hasta);
         this.animaciones.splice(i, 1);
+      } else {
+        animados.add(animacion.grupo);
       }
     }
 
@@ -1778,6 +1878,8 @@
       entrada.t += dt / 0.25;
       var escala = Math.min(entrada.t, 1);
       entrada.grupo.scale.setScalar(Math.max(0.001, escala));
+      renderizar = true;
+      escenaCambiada = true;
       if (escala >= 1) {
         entrada.grupo.scale.setScalar(1);
         this.entradas.splice(j, 1);
@@ -1790,6 +1892,8 @@
       var resta = Math.min(salida.t, 1);
       salida.grupo.scale.setScalar(Math.max(0.001, 1 - resta));
       salida.grupo.position.y -= dt * 1.4;
+      renderizar = true;
+      escenaCambiada = true;
       if (resta >= 1) {
         this.escena.remove(salida.grupo);
         this.salidas.splice(k, 1);
@@ -1797,23 +1901,42 @@
     }
 
     var ahora = performance.now();
-    this.piezas.forEach(function (pieza) {
-      var grupo = pieza.grupo;
-      if (self.arrastre && self.arrastre.grupo === grupo) {
-        return;
-      }
-      var animando = self.animaciones.some(function (animacion) {
-        return animacion.grupo === grupo;
+    var piezaSel =
+      this.seleccion && this.piezas ? this.piezas.get(this.seleccion) : null;
+    var grupoSel = piezaSel ? piezaSel.grupo : null;
+    var flotando = false;
+    var grupoArrastrado = this.arrastre ? this.arrastre.grupo : null;
+
+    if (this.piezas) {
+      this.piezas.forEach(function (pieza) {
+        var grupo = pieza.grupo;
+        if (grupo === grupoSel || grupo === grupoArrastrado) {
+          return;
+        }
+        if (animados.has(grupo)) {
+          return;
+        }
+        if (Math.abs(grupo.position.y) <= 0.001) {
+          grupo.position.y = 0;
+          return;
+        }
+        grupo.position.y *= 0.82;
+        if (Math.abs(grupo.position.y) <= 0.001) {
+          grupo.position.y = 0;
+        } else {
+          flotando = true;
+        }
+        renderizar = true;
+        escenaCambiada = true;
       });
-      if (animando) {
-        return;
-      }
-      var objetivo =
-        self.seleccion === pieza.notacion
-          ? 0.08 + Math.sin(ahora * 0.005) * 0.03
-          : 0;
-      grupo.position.y += (objetivo - grupo.position.y) * 0.18;
-    });
+    }
+
+    if (grupoSel && grupoSel !== grupoArrastrado && !animados.has(grupoSel)) {
+      grupoSel.position.y = 0.08 + Math.sin(ahora * 0.005) * 0.03;
+      flotando = true;
+      renderizar = true;
+      escenaCambiada = true;
+    }
 
     if (this.transicionCamara) {
       var camara = this.transicionCamara;
@@ -1826,14 +1949,34 @@
         camara.hastaObjetivo,
         suave
       );
+      renderizar = true;
       if (avance >= 1) {
         this.transicionCamara = null;
       }
     }
 
-    void THREE;
-    this.controles.update();
-    this.renderer.render(this.escena, this.camara);
+    var camaraMovida = this.controles.update();
+    if (camaraMovida) {
+      renderizar = true;
+    }
+
+    if (escenaCambiada) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+    if (renderizar) {
+      this.renderer.render(this.escena, this.camara);
+    }
+
+    var hayTrabajo =
+      this.animaciones.length > 0 ||
+      this.entradas.length > 0 ||
+      this.salidas.length > 0 ||
+      this.transicionCamara !== null ||
+      flotando ||
+      this.necesitaRender;
+    if (hayTrabajo) {
+      this.programarBucle();
+    }
   };
 
   /* ===================================================================

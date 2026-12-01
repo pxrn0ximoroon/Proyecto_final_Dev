@@ -1,9 +1,7 @@
 """Repositorio SQLite de partidas.
 
-Es la parte de ``SQLiteStorage`` que ya se puede implementar: las entidades
-``Partida``, ``Jugada`` y ``ErrorJugada`` existen. ``Ejercicio`` ya está en la
-rama del motor y tiene su propio repositorio; ``Apertura`` todavía no, así que
-el adaptador completo de ``BaseStorage`` esperará a que Andres la añada.
+Es una de las piezas de ``SQLiteStorage``: cubre el agregado ``Partida``
+(incluidas jugadas y errores) y resuelve la apertura contra el catálogo ECO.
 
 Semántica del *upsert* (la que necesita el contrato de ``ports.py``):
 
@@ -16,10 +14,11 @@ Semántica del *upsert* (la que necesita el contrato de ``ports.py``):
 - Si el id no existe, lanza ``NoEncontradoError``: actualizar una partida
   borrada es un error del cliente, no una inserción implícita.
 
-``apertura_id`` se recibe aparte porque la entidad ``Partida`` aún no tiene
-relación con ``Apertura``. En una actualización, ``None`` significa "no tocar
-la apertura actual"; cuando la entidad tenga el campo, se cambiará por el valor
-de la partida.
+``apertura_id`` se acepta como parámetro explícito por compatibilidad, pero lo
+normal es que ``Partida.apertura`` traiga el ECO y el repositorio lo traduzca
+al id de la tabla. En una actualización, ``None`` significa "no tocar la
+apertura actual"; si el ECO no existe en el catálogo se lanza ``ErrorDominio``
+en vez de guardar la partida sin apertura.
 """
 
 from __future__ import annotations

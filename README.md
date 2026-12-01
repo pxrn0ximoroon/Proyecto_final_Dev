@@ -46,7 +46,8 @@ También se puede elegir `CHESSLAB_STORAGE=json` y cambiar la ruta con
 
 - **Partidas**: listado con estado, resultado, apertura y número de jugadas.
 - **Visor 3D**: tablero interactivo (Three.js local), historial, capturas,
-  análisis en segundo plano, deshacer y respaldo 2D sin WebGL.
+  análisis en segundo plano, deshacer y respaldo 2D sin WebGL. Render bajo
+  demanda, avisos que se autocierran y HUD que no tapa el tablero.
 - **Aperturas**: catálogo ECO persistido (26 aperturas base, ampliable) y
   asignación de una apertura a cada partida.
 - **Progreso**: Elo estimado, tasa de error y errores agrupados por tipo y por
@@ -60,7 +61,7 @@ También se puede elegir `CHESSLAB_STORAGE=json` y cambiar la ruta con
 
 ## Estado
 
-v1.0 — entrega: 2 y 3 de diciembre de 2026. Suite: 584 pruebas en Python 3.12 y
+v1.0 — entrega: 2 y 3 de diciembre de 2026. Suite: 590 pruebas en Python 3.12 y
 3.14.
 
 ## Equipo

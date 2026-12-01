@@ -456,3 +456,61 @@ trabajo de Andrés. Todo lo nuevo está en `app/persistence/`, `app/interface/`,
 - El esquema CSV sigue siendo provisional hasta que Andrés lo valide.
 - No hay protección CSRF; no se añadieron dependencias.
 - Publicado en `origin` y `grupo8` en `feat/integracion-v1` e integrado a `main`.
+
+## 2026-12-01 — Revisión final: 3D fluido, avisos y robustez de entrada
+
+Revisión de las capas `persistence/` e `interface/` sobre `main` (`f871a62`).
+Sin cambios en `app/business_logic/` ni en los contratos congelados.
+
+### Cambios
+
+- `app/interface/static/js/tablero3d.js`:
+  - Render bajo demanda: `solicitarRender()` programa el bucle solo si hay
+    trabajo; se detiene al quedar quieto y se pausa con la pestaña oculta.
+  - `devicePixelRatio` limitado a 1,5, sombras a 1024² y
+    `shadowMap.autoUpdate = false` (solo se recalculan al cambiar la escena).
+  - Sustituido `animaciones.some` por un `Set` de grupos animados; el bobbing
+    solo toca la pieza seleccionada y las que aún se están reposicionando.
+  - El cartel `#status-text` se desvanece a los 4,6 s y reaparece en cada
+    estado nuevo (jugada, jaque o final).
+  - `.mensajes-flotantes` se cierra a los 5,2 s con transición y se elimina del
+    DOM, en vez de quedarse fijo durante toda la partida.
+- `app/interface/static/css/tablero3d.css`: transiciones de salida para
+  `.estado-linea` y `.mensajes-flotantes`, respetando `prefers-reduced-motion`.
+- `app/interface/validation.py`: los campos JSON no textuales (números, listas,
+  objetos) se normalizan y devuelven 400; antes podían provocar un 500 por
+  llamar a `.strip()` sobre un tipo que no era `str`.
+- Docstrings obsoletos corregidos en `persistence/sqlite.py`, `memoria.py`,
+  `ejercicios.py`, `models.py`, `partidas.py` y `mappers.py` (el catálogo de
+  aperturas ya existe y está integrado).
+- Pruebas nuevas: autocierre de avisos, rasgos de rendimiento del 3D y entrada
+  JSON mal tipada. Documentación de interfaz y README actualizados.
+
+### Verificación
+
+- Python 3.12.10: **590 passed** en 32,68 s.
+- Python 3.14.7: **590 passed** en 36,89 s.
+- `node --check app/interface/static/js/tablero3d.js` correcto.
+- Navegador real (Chrome headless, puerto 5051): el canvas WebGL se crea, no
+  hay errores de consola, `#status-text` recibe `estado-oculto` tras 6 s y el
+  bloque `.mensajes-flotantes` desaparece del DOM tras el mismo plazo.
+- Humo HTTP: `/`, `/partidas/2`, `/partidas/2/estado`, `/exportar/2?formato=json`
+  y un `POST /mover` con JSON mal tipado (400, sin mutar la partida).
+
+### Límites conocidos
+
+- La importación sigue sin conservar la fecha original del CSV porque
+  `PartidaController.crear_partida` no acepta fecha.
+- El esquema CSV sigue pendiente de validación por Andrés.
+- No hay CSRF ni dependencias nuevas.
+
+## REGISTRO IA
+
+- Fecha: 2026-12-01
+- Responsable: Alejandro (capas `persistence/` e `interface/`)
+- Revisión completa de lo propio; sin tocar `business_logic/`.
+- 3D más fluido (render bajo demanda, sombras y píxeles ajustados) y avisos que
+  se autocierran; bug de JSON mal tipado corregido.
+- Verificación: **590 passed** en Python 3.12 y 3.14, `node --check` y humo real
+  en Chrome/SQLite.
+- Cambios publicados en `origin` y `grupo8`.

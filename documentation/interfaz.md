@@ -124,6 +124,24 @@ después la fuente de verdad desde `GET /partidas/<id>/estado`.
 - **Apertura**: el panel de acciones incluye un `select` con el catálogo ECO y
   lo envía a `POST /partidas/<id>/apertura`.
 
+### Fluidez y avisos (2026-12-01)
+
+- **Render bajo demanda**: `tablero3d.js` ya no dibuja en cada `requestAnimationFrame`
+  cuando no hay cambios. El bucle se programa con `solicitarRender()` y se
+  detiene al terminar animaciones, arrastre, órbita o bobbing de selección.
+  Con la pestaña oculta se cancela el frame y se reanuda al volver.
+- **Coste por fotograma**: `devicePixelRatio` se limita a 1,5, las sombras bajan
+  a 1024² y `shadowMap.autoUpdate` se desactiva (solo se recalculan cuando
+  cambia la escena, no al orbitar). El bucle usa un `Set` de grupos animados en
+  lugar de recorrer todas las animaciones por cada pieza.
+- **Cartel de turno**: `#status-text` reaparece al aplicar cada estado y se
+  desvanece solo a los 4,6 s (`estado-oculto`). Así “Juegan las Blancas” no
+  queda fijo en pantalla durante toda la partida.
+- **Flashes del servidor**: `.mensajes-flotantes` (por ejemplo “Partida creada.
+  Juegan las blancas.”) se cierran a los 5,2 s con transición y se eliminan del
+  DOM. El aviso de error `#aviso` mantiene su autocierre de 4,2 s.
+- `prefers-reduced-motion` ya desactiva animaciones y transiciones.
+
 ### Corrección de vista (2026-11-30)
 
 - `Object3D.traverse` no acepta `thisArg`: el contorno de cada pieza usaba
@@ -216,7 +234,8 @@ copias profundas y orden de listados).
   promoción expandida, `/estado` 200/404, plantilla con estado embebido y
   assets locales sin CDN, respaldo/modales, enlace de retorno, favicon en
   ambas plantillas, numeración tras borrar, paleta CSS exacta, ausencia de
-  motor en JS y `node --check`.
+  motor en JS, autocierre de avisos, render bajo demanda y límites de calidad
+  del 3D, además de `node --check`.
 - `tests/test_persistence_memoria.py`: contrato de `MemoriaStorage`.
 - `tests/test_interface_importar.py`: formulario, vista previa, archivo
   subido, JSON, confirmación, fecha inyectada y borrado completo si una jugada

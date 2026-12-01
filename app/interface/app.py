@@ -100,8 +100,8 @@ def crear_app(
         muestra el FEN como texto. Se inyecta desde ``main.py`` con
         ``persistence.fen_io.leer_fen``.
     leer_csv:
-        Lector opcional ``texto -> list[PartidaImportada]`` para la vista de
-        importación. Se inyecta desde ``main.py`` con
+        Lector opcional ``(texto, hoy=...) -> list[PartidaImportada]`` para la
+        vista de importación. Se inyecta desde ``main.py`` con
         ``persistence.csv_io.leer_partidas_csv``.
     hoy:
         Fecha que la importación CSV usa cuando una fila deja ``fecha`` vacía.
