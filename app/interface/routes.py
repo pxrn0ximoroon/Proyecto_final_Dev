@@ -216,10 +216,24 @@ def index():
 
 @bp.post("/partidas")
 def crear_partida():
-    """Crea una partida desde la posición inicial y va a verla."""
+    """Crea una partida desde la posición inicial y va a verla.
+
+    Con ``modo=bot`` (más ``color`` y ``nivel``) la partida se abre lista para
+    jugar contra el bot: la vista recibe el color del bot y su nivel.
+    """
+    datos = _datos()
     partida = _controlador().crear_partida()
     if _quiere_json():
         return jsonify(id=partida.id, estado=partida.estado.value), 201
+    if str(datos.get("modo") or "").strip().lower() == "bot":
+        jugador = validation.color_jugador(datos.get("color"))
+        nivel = validation.nivel_bot(datos.get("nivel"))
+        bot = "negro" if jugador == "blanco" else "blanco"
+        flash(f"Partida contra el bot (nivel {nivel}). Juegas con {jugador}s.", "ok")
+        return redirect(
+            url_for("chesslab.ver_partida", partida_id=partida.id, bot=bot, nivel=nivel),
+            code=303,
+        )
     flash("Partida creada. Juegan las blancas.", "ok")
     return _ir_a_partida(partida.id)
 
@@ -298,8 +312,16 @@ def ver_partida(partida_id: int):
     """Tablero 3D, historial, jugadas legales y estado del análisis."""
     partida = _partida(partida_id)
     ultima = partida.ultima_jugada
+    bot = str(request.args.get("bot") or "").strip().lower()
+    bot = bot if bot in {"blanco", "negro"} else ""
+    try:
+        nivel = validation.nivel_bot(request.args.get("nivel"))
+    except EntradaInvalidaError:
+        nivel = 2
     return render_template(
         "partida.html",
+        bot=bot,
+        nivel_bot=nivel,
         partida=partida,
         numero=_numero_visible(partida_id),
         estado=estado_para_json(partida),
@@ -450,6 +472,101 @@ def eliminar(partida_id: int):
         return jsonify(eliminada=True, id=partida_id), 200
     flash("Partida eliminada.", "ok")
     return redirect(url_for("chesslab.index"), code=303)
+
+
+# ----------------------------------------------------------------------
+# Bot, sugerencias, mapa de calor y análisis por jugada
+# ----------------------------------------------------------------------
+def _profundidad(valor: object, defecto: int = 2) -> int:
+    texto = str(valor or "").strip()
+    if not texto:
+        return defecto
+    if texto not in {"1", "2", "3"}:
+        raise EntradaInvalidaError("La profundidad debe ser 1, 2 o 3.")
+    return int(texto)
+
+
+@bp.post("/partidas/<int:partida_id>/bot")
+def jugar_bot(partida_id: int):
+    """El bot juega por el bando al que le toca; devuelve su jugada en JSON."""
+    nivel = validation.nivel_bot(_datos().get("nivel"))
+    jugada = _controlador().jugar_bot(partida_id, nivel)
+    return jsonify(jugada=_jugada_json(jugada) if jugada is not None else None)
+
+
+@bp.get("/partidas/<int:partida_id>/sugerencia")
+def sugerencia(partida_id: int):
+    """Mejor jugada del motor para quien mueve."""
+    resultado = _controlador().sugerir(
+        partida_id, _profundidad(request.args.get("profundidad"))
+    )
+    if resultado is None:
+        return jsonify(sugerencia=None)
+    movimiento, valor = resultado
+    return jsonify(
+        sugerencia={
+            "origen": movimiento.origen.notacion,
+            "destino": movimiento.destino.notacion,
+            "evaluacion": valor,
+        }
+    )
+
+
+@bp.get("/partidas/<int:partida_id>/mapa-calor")
+def mapa_calor(partida_id: int):
+    """Valor de cada destino: de la pieza ``?origen=e2`` o de todo el tablero."""
+    origen = request.args.get("origen")
+    origen = validation.casilla(origen, "Casilla de origen") if origen else None
+    puntos = _controlador().mapa_calor(
+        partida_id, origen, _profundidad(request.args.get("profundidad"))
+    )
+    valores = [valor for _, _, valor in puntos]
+    bajo, alto = (min(valores), max(valores)) if valores else (0, 0)
+    return jsonify(
+        origen=origen,
+        casillas=[
+            {
+                "origen": desde,
+                "destino": destino,
+                "valor": valor,
+                "relativo": 0.5 if alto == bajo else round((valor - bajo) / (alto - bajo), 3),
+            }
+            for desde, destino, valor in puntos
+        ],
+    )
+
+
+@bp.get("/partidas/<int:partida_id>/jugadas/<int:indice>/mejor")
+def mejor_alternativa(partida_id: int, indice: int):
+    """Lo que el motor habría jugado en lugar de la jugada ``indice``."""
+    resultado = _controlador().mejor_alternativa(partida_id, indice)
+    if resultado is None:
+        return jsonify(mejor=None)
+    movimiento, valor = resultado
+    return jsonify(
+        mejor={
+            "origen": movimiento.origen.notacion,
+            "destino": movimiento.destino.notacion,
+            "evaluacion": valor,
+        }
+    )
+
+
+@bp.get("/partidas/<int:partida_id>/analisis/jugadas")
+def analisis_jugadas(partida_id: int):
+    """Resultado del análisis jugada a jugada y el resumen por tipo de error."""
+    partida = _partida(partida_id)
+    jugadas = []
+    resumen = {"buena": 0, "imprecision": 0, "error": 0, "error_grave": 0}
+    analizadas = 0
+    for indice, jugada in enumerate(partida.jugadas):
+        if jugada.evaluacion is not None:
+            analizadas += 1
+            resumen[jugada.error.tipo.value if jugada.error else "buena"] += 1
+        datos = _jugada_json(jugada)
+        datos["indice"] = indice
+        jugadas.append(datos)
+    return jsonify(analizada=analizadas > 0, jugadas=jugadas, resumen=resumen)
 
 
 # ----------------------------------------------------------------------

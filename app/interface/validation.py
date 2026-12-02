@@ -113,3 +113,28 @@ def color_opcional(valor: object) -> Color | None:
     if not texto:
         return None
     return Color.desde_texto(texto)
+
+
+def nivel_bot(valor: object) -> int:
+    """Nivel del bot (1 fácil, 2 medio, 3 difícil); vacío significa 2."""
+    texto = _texto(valor)
+    if not texto:
+        return 2
+    if texto not in {"1", "2", "3"}:
+        raise EntradaInvalidaError(f"Nivel del bot inválido: {valor!r}. Use 1, 2 o 3.")
+    return int(texto)
+
+
+def color_jugador(valor: object) -> str:
+    """Color del jugador humano frente al bot: ``blanco`` o ``negro``.
+
+    ``azar`` (o vacío) sortea uno de los dos.
+    """
+    import random
+
+    texto = _texto(valor).lower()
+    if texto in {"blanco", "negro"}:
+        return texto
+    if texto in {"", "azar"}:
+        return random.choice(["blanco", "negro"])
+    raise EntradaInvalidaError(f"Color inválido: {valor!r}. Use blanco, negro o azar.")

@@ -444,3 +444,163 @@ textarea:focus {
   margin: 0;
   color: var(--texto-suave);
 }
+
+/* ---------------- Lobby ---------------- */
+.portada-lobby {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr;
+  gap: 1.5rem;
+  align-items: stretch;
+  margin-bottom: 2rem;
+}
+
+.portada-texto {
+  padding: 1.75rem;
+  border: 1px solid var(--borde);
+  border-radius: 16px;
+  background: linear-gradient(135deg, #1b2230, #14161a);
+}
+
+.portada-texto h1 {
+  margin: 0.25rem 0 0.75rem;
+  font-size: clamp(1.6rem, 3vw, 2.3rem);
+  line-height: 1.15;
+}
+
+.etiqueta {
+  margin: 0;
+  color: var(--ok);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.estadisticas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.estadistica {
+  display: flex;
+  flex-direction: column;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--texto);
+  text-decoration: none;
+}
+
+.estadistica strong {
+  font-size: 1.6rem;
+  color: var(--resaltada);
+}
+
+.estadistica span {
+  font-size: 0.8rem;
+  color: var(--texto-suave);
+}
+
+.tarjeta-bot {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  padding: 1.5rem;
+  border: 1px solid var(--ok);
+  border-radius: 16px;
+  background: var(--panel);
+}
+
+.tarjeta-bot h2 {
+  margin: 0;
+}
+
+.tarjeta-bot label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+  color: var(--texto-suave);
+}
+
+.tarjeta-bot select {
+  padding: 0.55rem;
+  border-radius: 8px;
+  border: 1px solid var(--borde);
+  background: var(--panel-alto);
+  color: var(--texto);
+}
+
+.boton.grande {
+  padding: 0.85rem 1rem;
+  font-size: 1.05rem;
+}
+
+.rejilla-partidas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 1rem;
+}
+
+.tarjeta-partida {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1.1rem;
+  border: 1px solid var(--borde);
+  border-radius: 14px;
+  background: var(--panel);
+}
+
+.tarjeta-partida header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tarjeta-partida h3 {
+  margin: 0;
+}
+
+.tarjeta-partida .meta {
+  margin: 0;
+  color: var(--texto-suave);
+  font-size: 0.85rem;
+}
+
+.tarjeta-partida dl {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.tarjeta-partida dt {
+  font-size: 0.7rem;
+  color: var(--texto-suave);
+  text-transform: uppercase;
+}
+
+.tarjeta-partida dd {
+  margin: 0;
+}
+
+.insignia {
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: var(--panel-alto);
+  font-size: 0.75rem;
+}
+
+.estado-en-curso {
+  color: var(--ok);
+}
+
+@media (max-width: 800px) {
+  .portada-lobby {
+    grid-template-columns: 1fr;
+  }
+}

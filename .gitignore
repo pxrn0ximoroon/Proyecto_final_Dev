@@ -14,12 +14,7 @@ env/
 htmlcov/
 
 # Base de datos y salidas generadas por el programa: son datos del usuario,
-# no del proyecto. Las carpetas se conservan con .gitkeep.
-# Se ignora el contenido (`data/output/*`) y no la carpeta, para poder
-# re-incluir su .gitkeep: git no puede volver a añadir un archivo si su
-# directorio padre está excluido.
-data/output/*
-!data/output/.gitkeep
+# no del proyecto. La carpeta data/ se conserva con .gitkeep.
 data/*.sqlite3
 data/*.sqlite3-journal
 data/*.db

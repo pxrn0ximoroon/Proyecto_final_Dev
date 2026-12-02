@@ -960,3 +960,123 @@ input {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* ---------------------------------------------------------------------
+   Análisis, acciones, bot y mapa de calor
+   --------------------------------------------------------------------- */
+.bloque-analisis,
+.bloque-acciones {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.acciones-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.acciones-grid .hud-btn,
+.bloque-analisis .hud-btn {
+  width: 100%;
+}
+
+.hud-btn:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.bot-panel {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.bot-panel label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--bg-light);
+}
+
+.bot-panel select {
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--slate-700);
+  background: var(--navy-800);
+  color: var(--bg-light);
+  font-size: 12px;
+}
+
+.resumen-analisis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--white);
+}
+
+.chip-buena { background: var(--green-600); }
+.chip-imprecision { background: hsl(45, 85%, 30%); }
+.chip-error { background: var(--amber-600); }
+.chip-error_grave { background: hsl(0, 70%, 42%); }
+
+.historial-jugada {
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+
+.historial-jugada:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.historial-jugada.analizada {
+  border-left: 3px solid var(--green-500);
+}
+
+.historial-jugada.con-error {
+  border-left: 3px solid var(--amber-600);
+}
+
+.historial-jugada.error-error_grave {
+  border-left-color: hsl(0, 80%, 60%);
+  background: rgba(239, 68, 68, 0.14);
+}
+
+.historial-jugada.error-imprecision {
+  border-left-color: hsl(48, 90%, 50%);
+}
+
+.marca-jugada {
+  margin-left: 4px;
+  color: hsl(0, 90%, 82%);
+}
+
+.leyenda-calor {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--bg-light);
+}
+
+.leyenda-calor .ayuda-hud {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.gradiente-calor {
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, hsl(0, 72%, 42%), hsl(60, 72%, 42%), hsl(120, 72%, 42%));
+}

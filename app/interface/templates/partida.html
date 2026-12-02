@@ -8,6 +8,14 @@
      data-url-estado="{{ url_for('chesslab.estado_partida', partida_id=partida.id) }}"
      data-url-analisis="{{ url_for('chesslab.estado_analisis', partida_id=partida.id) }}"
      data-url-deshacer="{{ url_for('chesslab.deshacer', partida_id=partida.id) }}"
+     data-url-analizar="{{ url_for('chesslab.analizar', partida_id=partida.id) }}"
+     data-url-sugerencia="{{ url_for('chesslab.sugerencia', partida_id=partida.id) }}"
+     data-url-calor="{{ url_for('chesslab.mapa_calor', partida_id=partida.id) }}"
+     data-url-bot="{{ url_for('chesslab.jugar_bot', partida_id=partida.id) }}"
+     data-url-mejor="{{ url_for('chesslab.mejor_alternativa', partida_id=partida.id, indice=0) }}"
+     data-url-jugadas-analisis="{{ url_for('chesslab.analisis_jugadas', partida_id=partida.id) }}"
+     data-bot="{{ bot }}"
+     data-nivel-bot="{{ nivel_bot }}"
      data-terminada="{{ 'true' if partida.esta_terminada else 'false' }}">
 
   <div id="canvas-container" aria-hidden="true"></div>
@@ -71,8 +79,8 @@
         </div>
       </section>
 
-      <details class="bloque-plegable">
-        <summary>Análisis de la partida</summary>
+      <section class="bloque-analisis">
+        <h2 class="titulo-panel"><span>Análisis de la partida</span></h2>
         <div id="analisis" data-url="{{ url_for('chesslab.estado_analisis', partida_id=partida.id) }}"
              data-estado="{{ progreso.estado.value }}">
           <p class="progreso-texto">
@@ -86,14 +94,48 @@
             <p class="mensaje error">{{ progreso.error }}</p>
           {% endif %}
         </div>
-        <form method="post" action="{{ url_for('chesslab.analizar', partida_id=partida.id) }}">
-          <button class="hud-btn" type="submit">Analizar partida</button>
-        </form>
-        <p class="ayuda-hud">Corre en segundo plano; esta tarjeta se actualiza sola.</p>
-      </details>
+        <div id="resumen-analisis" class="resumen-analisis" hidden>
+          <span class="chip chip-buena" data-tipo="buena">0 buenas</span>
+          <span class="chip chip-imprecision" data-tipo="imprecision">0 imprecisiones</span>
+          <span class="chip chip-error" data-tipo="error">0 errores</span>
+          <span class="chip chip-error_grave" data-tipo="error_grave">0 graves</span>
+        </div>
+        <button id="btn-analizar" class="hud-btn hud-btn-ambar" type="button">Analizar partida</button>
+        <p class="ayuda-hud">Corre en segundo plano. Luego toca una jugada marcada del historial para ver qué convenía jugar.</p>
+      </section>
 
-      <details class="bloque-plegable">
-        <summary>Acciones</summary>
+      <section class="bloque-acciones">
+        <h2 class="titulo-panel"><span>Acciones</span></h2>
+        <div class="acciones-grid">
+          <button id="btn-sugerir" class="hud-btn" type="button"
+                  title="El motor propone la mejor jugada para quien mueve">Sugerir jugada</button>
+          <button id="btn-calor" class="hud-btn" type="button" aria-pressed="false"
+                  title="Colorea las casillas según lo bueno que es jugar allí">Mapa de calor</button>
+        </div>
+        <div id="leyenda-calor" class="leyenda-calor" hidden>
+          <span>peor</span><span class="gradiente-calor"></span><span>mejor</span>
+          <p id="texto-calor" class="ayuda-hud"></p>
+        </div>
+        <div class="bot-panel">
+          <label>Bot
+            <select id="bot-color">
+              <option value="">Apagado</option>
+              <option value="negro">Juega con negras</option>
+              <option value="blanco">Juega con blancas</option>
+            </select>
+          </label>
+          <label>Nivel
+            <select id="bot-nivel">
+              <option value="1">Fácil</option>
+              <option value="2">Medio</option>
+              <option value="3">Difícil (lento)</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <details class="bloque-plegable" open>
+        <summary>Partida</summary>
         <form class="form-compacto" method="post"
               action="{{ url_for('chesslab.asignar_apertura', partida_id=partida.id) }}">
           <label>Apertura
@@ -109,6 +151,7 @@
           </label>
           <button class="hud-btn" type="submit">Asignar</button>
         </form>
+        <a class="hud-btn" href="{{ url_for('chesslab.exportar', partida_id=partida.id, formato='json') }}">Exportar JSON</a>
         {% if not partida.esta_terminada %}
           <form class="form-compacto" method="post"
                 action="{{ url_for('chesslab.abandonar', partida_id=partida.id) }}">
