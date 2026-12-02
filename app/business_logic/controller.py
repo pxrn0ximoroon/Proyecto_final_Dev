@@ -35,6 +35,7 @@ blancas a mover.
 
 from __future__ import annotations
 
+import random
 import threading
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
@@ -209,6 +210,110 @@ class PartidaController:
             partida.abandonar(color)
             self._storage.guardar_partida(partida)
             return partida
+
+    # ------------------------------------------------------------------
+    # Bot, sugerencias y mapa de calor
+    # ------------------------------------------------------------------
+    def jugar_bot(self, partida_id: int, nivel: int = 2) -> Jugada | None:
+        """Juega por el bando al que le toca con el motor propio.
+
+        ``nivel`` 1 (fácil) elige entre las mejores jugadas a profundidad 1 con
+        algo de azar; 2 y 3 buscan con alfa-beta a esa profundidad. Devuelve
+        ``None`` si la partida ya terminó o no hay jugadas legales.
+        """
+        nivel = self._nivel_valido(nivel)
+        with self._lock_de(partida_id):
+            partida = self._storage.obtener_partida(partida_id)
+            if partida.esta_terminada:
+                return None
+            movimiento = self._elegir_para_bot(partida.tablero, partida.turno, nivel)
+            if movimiento is None:
+                return None
+            promocion = (
+                movimiento.promocion.LETRA if movimiento.promocion is not None else None
+            )
+            jugada = partida.mover(
+                movimiento.origen.notacion, movimiento.destino.notacion, promocion
+            )
+            self._storage.guardar_partida(partida)
+            return jugada
+
+    def sugerir(
+        self, partida_id: int, profundidad: int = 2
+    ) -> tuple[Movimiento, int] | None:
+        """Mejor jugada para el bando que mueve: ``(movimiento, evaluación)``."""
+        partida = self._storage.obtener_partida(partida_id)
+        if partida.esta_terminada:
+            return None
+        valor, mejor = self._motor.mejor_jugada(
+            partida.tablero, partida.turno, profundidad
+        )
+        return (mejor, valor) if mejor is not None else None
+
+    def mapa_calor(
+        self,
+        partida_id: int,
+        origen: str | None = None,
+        profundidad: int = 2,
+    ) -> list[tuple[str, str, int]]:
+        """Valor de cada destino posible para el bando que mueve.
+
+        Con ``origen`` solo cuenta las jugadas de esa pieza. Sin él, se queda
+        con la mejor jugada hacia cada casilla (dónde conviene jugar).
+        Devuelve ``(origen, destino, valor)`` con el valor desde el punto de
+        vista de quien mueve.
+        """
+        partida = self._storage.obtener_partida(partida_id)
+        if partida.esta_terminada:
+            return []
+        tablero, turno = partida.tablero, partida.turno
+        mejores: dict[str, tuple[str, int]] = {}
+        for movimiento in tablero.movimientos_legales(turno):
+            if origen is not None and movimiento.origen.notacion != origen:
+                continue
+            valor = self._motor.valor_de_jugada(tablero, movimiento, turno, profundidad)
+            destino = movimiento.destino.notacion
+            actual = mejores.get(destino)
+            if actual is None or valor > actual[1]:
+                mejores[destino] = (movimiento.origen.notacion, valor)
+        return [(desde, destino, valor) for destino, (desde, valor) in mejores.items()]
+
+    def mejor_alternativa(
+        self, partida_id: int, indice: int
+    ) -> tuple[Movimiento, int] | None:
+        """Lo que el motor habría jugado en lugar de la jugada ``indice`` (desde 0)."""
+        partida = self._storage.obtener_partida(partida_id)
+        if not 0 <= indice < len(partida.jugadas):
+            raise NoEncontradoError(
+                f"La partida {partida_id} no tiene la jugada {indice}."
+            )
+        tablero = partida.tablero_inicial.clonar()
+        turno = partida.turno_inicial
+        for jugada in partida.jugadas[:indice]:
+            tablero.aplicar(jugada.movimiento)
+            turno = turno.contrario
+        valor, mejor = self._motor.mejor_jugada(tablero, turno)
+        return (mejor, valor) if mejor is not None else None
+
+    @staticmethod
+    def _nivel_valido(nivel: int) -> int:
+        if nivel not in (1, 2, 3):
+            raise EntradaInvalidaError("El nivel del bot debe ser 1, 2 o 3.")
+        return nivel
+
+    def _elegir_para_bot(
+        self, tablero: Tablero, turno: Color, nivel: int
+    ) -> Movimiento | None:
+        if nivel >= 2:
+            return self._motor.mejor_jugada(tablero, turno, nivel)[1]
+        valoradas = [
+            (self._motor.valor_de_jugada(tablero, movimiento, turno, 1), movimiento)
+            for movimiento in tablero.movimientos_legales(turno)
+        ]
+        if not valoradas:
+            return None
+        valoradas.sort(key=lambda par: par[0], reverse=True)
+        return random.choice(valoradas[:4])[1]
 
     # ------------------------------------------------------------------
     # Aperturas

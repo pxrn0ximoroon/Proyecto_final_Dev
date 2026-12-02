@@ -48,6 +48,16 @@ También se puede elegir `CHESSLAB_STORAGE=json` y cambiar la ruta con
 - **Visor 3D**: tablero interactivo (Three.js local), historial, capturas,
   análisis en segundo plano, deshacer y respaldo 2D sin WebGL. Render bajo
   demanda, avisos que se autocierran y HUD que no tapa el tablero.
+- **Bot**: juega contra el motor propio (nivel 1 fácil, 2 medio, 3 difícil) desde
+  el lobby o activándolo en cualquier partida; el bot piensa en el servidor y la
+  vista se actualiza sola. Con el bot activo, *Deshacer* retira también su
+  respuesta.
+- **Análisis jugada a jugada**: tras «Analizar partida», el historial marca cada
+  jugada (`?!` imprecisión, `?` error, `??` error grave); al tocar una marcada se
+  resaltan la jugada y la que el motor prefería.
+- **Sugerir jugada y mapa de calor**: el motor propone la mejor jugada, y el mapa
+  colorea (rojo a verde) el valor de cada destino de la pieza seleccionada o, sin
+  selección, de todo el tablero.
 - **Aperturas**: catálogo ECO persistido (26 aperturas base, ampliable) y
   asignación de una apertura a cada partida.
 - **Progreso**: Elo estimado, tasa de error y errores agrupados por tipo y por
@@ -61,7 +71,7 @@ También se puede elegir `CHESSLAB_STORAGE=json` y cambiar la ruta con
 
 ## Estado
 
-v1.0 — entrega: 2 y 3 de diciembre de 2026. Suite: 594 pruebas en Python 3.12 y
+v1.0 — entrega: 2 y 3 de diciembre de 2026. Suite: 606 pruebas en Python 3.12 y
 3.14.
 
 ## Equipo

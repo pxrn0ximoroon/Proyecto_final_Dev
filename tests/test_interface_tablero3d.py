@@ -432,10 +432,11 @@ def test_avisos_se_autocierran_sin_quedarse_fijos():
 def test_render_3d_bajo_demanda_y_calidad_ajustada():
     js = JS.read_text(encoding="utf-8")
 
-    # Menos píxeles sombreados y sombras más baratas: misma escena, más FPS.
-    assert "setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))" in js
-    assert "luz.shadow.mapSize.width = 1024" in js
-    assert "luz.shadow.mapSize.height = 1024" in js
+    # Nitidez: densidad entre 1.5 y 2 (supermuestreo en pantallas de 1x, sin
+    # pasar de 2 para no castigar los FPS) y sombras de 2048 sin dentado.
+    assert "Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2)" in js
+    assert "luz.shadow.mapSize.width = 2048" in js
+    assert "luz.shadow.mapSize.height = 2048" in js
     assert "shadowMap.autoUpdate = false" in js
     assert "shadowMap.needsUpdate = true" in js
 

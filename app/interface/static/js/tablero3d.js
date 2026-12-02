@@ -69,8 +69,25 @@
       mover: raiz.getAttribute("data-url-mover"),
       estado: raiz.getAttribute("data-url-estado"),
       analisis: raiz.getAttribute("data-url-analisis"),
-      deshacer: raiz.getAttribute("data-url-deshacer")
+      deshacer: raiz.getAttribute("data-url-deshacer"),
+      analizar: raiz.getAttribute("data-url-analizar"),
+      sugerencia: raiz.getAttribute("data-url-sugerencia"),
+      calor: raiz.getAttribute("data-url-calor"),
+      bot: raiz.getAttribute("data-url-bot"),
+      mejor: raiz.getAttribute("data-url-mejor"),
+      jugadasAnalisis: raiz.getAttribute("data-url-jugadas-analisis")
     };
+    this.bot = {
+      color: raiz.getAttribute("data-bot") || "",
+      nivel: parseInt(raiz.getAttribute("data-nivel-bot"), 10) || 2
+    };
+    this.botPensando = false;
+    this.calor = null;
+    this.calorActivo = false;
+    this.calorToken = 0;
+    this.sugerenciaMarca = null;
+    this.marcaError = null;
+    this.analisisJugadas = [];
 
     this.seleccion = null;
     this.movimientos = new Map();
@@ -466,6 +483,7 @@
     }
 
     this.pintarHud(estado);
+    this.alCambiarEstado();
 
     if (this.terminada && !estabaTerminada && animar) {
       var self = this;
@@ -792,8 +810,13 @@
       antialias: true,
       powerPreference: "high-performance"
     });
+    // Se fija la densidad ANTES del tamaño y nunca por debajo de 1.5: en
+    // pantallas de 1x se dibuja a mayor resolución y se reduce (supermuestreo),
+    // que es lo que quita el dentado en los bordes de las casillas y las piezas.
+    this.renderer.setPixelRatio(
+      Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2)
+    );
     this.renderer.setSize(ancho, alto);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // La luz no se mueve: las sombras solo se recalculan cuando cambia la
@@ -893,7 +916,7 @@
     marco.receiveShadow = true;
     grupo.add(marco);
 
-    var geometria = new THREE.BoxGeometry(0.985, 0.08, 0.985);
+    var geometria = new THREE.BoxGeometry(1, 0.08, 1);
     this.casillas = new Map();
 
     for (var fila = 0; fila < 8; fila += 1) {
@@ -927,8 +950,9 @@
     var luz = new THREE.DirectionalLight(PALETA.white, 1.05);
     luz.position.set(6.5, 13, 5.5);
     luz.castShadow = true;
-    luz.shadow.mapSize.width = 1024;
-    luz.shadow.mapSize.height = 1024;
+    luz.shadow.mapSize.width = 2048;
+    luz.shadow.mapSize.height = 2048;
+    luz.shadow.normalBias = 0.02;
     luz.shadow.camera.near = 2;
     luz.shadow.camera.far = 28;
     luz.shadow.camera.left = -6.2;
@@ -1784,6 +1808,9 @@
       var alto = contenedor.clientHeight || window.innerHeight;
       self.camara.aspect = ancho / alto;
       self.camara.updateProjectionMatrix();
+      self.renderer.setPixelRatio(
+        Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2)
+      );
       self.renderer.setSize(ancho, alto);
       self.solicitarRender();
     });
@@ -2054,39 +2081,594 @@
   };
 
   /* ===================================================================
-     Sondeo del análisis
+     Bot, sugerencias, mapa de calor y análisis por jugada
      =================================================================== */
-  Vista.prototype.iniciarSondeoAnalisis = function () {
+  var MARCAS = { imprecision: "?!", error: "?", error_grave: "??" };
+  var NOMBRES_TIPO = {
+    buena: "Buena",
+    imprecision: "Imprecisión",
+    error: "Error",
+    error_grave: "Error grave"
+  };
+
+  function peones(valor) {
+    var v = valor / 100;
+    return (v > 0 ? "+" : "") + v.toFixed(2);
+  }
+
+  function colorCalor(relativo) {
+    return "hsl(" + Math.round(relativo * 120) + ", 70%, 42%)";
+  }
+
+  function pedirJSON(url, opciones) {
+    var config = opciones || {};
+    config.headers = Object.assign({ Accept: "application/json" }, config.headers || {});
+    config.cache = "no-store";
+    return fetch(url, config).then(function (respuesta) {
+      return respuesta
+        .json()
+        .catch(function () {
+          return {};
+        })
+        .then(function (datos) {
+          if (!respuesta.ok) {
+            throw new Error(datos.error || "La petición falló.");
+          }
+          return datos;
+        });
+    });
+  }
+
+  function cuerpoForm(campos) {
+    var cuerpo = new URLSearchParams();
+    Object.keys(campos).forEach(function (clave) {
+      cuerpo.set(clave, String(campos[clave]));
+    });
+    return {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+      body: cuerpo.toString()
+    };
+  }
+
+  Vista.prototype.iniciarExtras = function () {
+    var self = this;
+    var enlazar = function (id, evento, fn) {
+      var el = document.getElementById(id);
+      if (el) {
+        el.addEventListener(evento, fn);
+      }
+    };
+    enlazar("btn-analizar", "click", function () {
+      self.analizarPartida();
+    });
+    enlazar("btn-sugerir", "click", function () {
+      self.sugerir();
+    });
+    enlazar("btn-calor", "click", function () {
+      self.alternarCalor();
+    });
+    var cambioBot = function () {
+      var color = document.getElementById("bot-color");
+      var nivel = document.getElementById("bot-nivel");
+      self.bot.color = color ? color.value : "";
+      self.bot.nivel = nivel ? parseInt(nivel.value, 10) || 2 : 2;
+      self.sincronizarPanelBot();
+      self.revisarTurnoBot();
+    };
+    enlazar("bot-color", "change", cambioBot);
+    enlazar("bot-nivel", "change", cambioBot);
+    this.sincronizarPanelBot();
+
+    if (this.bot.color === "blanco" && this.modo === "3d") {
+      var camara = document.getElementById("cam-black");
+      if (camara) {
+        camara.click();
+      }
+    }
+    this.cargarAnalisisJugadas(false);
+    setTimeout(function () {
+      self.revisarTurnoBot();
+    }, 600);
+  };
+
+  Vista.prototype.alCambiarEstado = function () {
+    var self = this;
+    this.calor = null;
+    this.sugerenciaMarca = null;
+    this.marcaError = null;
+    this.sincronizarPanelBot();
+    if (this.calorActivo) {
+      this.cargarCalor();
+    }
+    setTimeout(function () {
+      self.revisarTurnoBot();
+    }, 450);
+  };
+
+  Vista.prototype.repintar = function () {
+    if (!this.estado) {
+      return;
+    }
+    if (this.modo === "3d" && this.casillas) {
+      this.pintarResaltados();
+    } else {
+      this.pintarRespaldo(this.estado);
+    }
+  };
+
+  /* ---------- Bot ---------- */
+  Vista.prototype.turnoDelBot = function () {
+    return Boolean(
+      this.bot.color && this.estado && !this.terminada && this.estado.turno === this.bot.color
+    );
+  };
+
+  Vista.prototype.sincronizarPanelBot = function () {
+    var color = document.getElementById("bot-color");
+    var nivel = document.getElementById("bot-nivel");
+    if (color) {
+      color.value = this.bot.color || "";
+    }
+    if (nivel) {
+      nivel.value = String(this.bot.nivel);
+    }
+    if (window.history && window.history.replaceState && window.URL) {
+      var url = new URL(window.location.href);
+      if (this.bot.color) {
+        url.searchParams.set("bot", this.bot.color);
+        url.searchParams.set("nivel", String(this.bot.nivel));
+      } else {
+        url.searchParams.delete("bot");
+        url.searchParams.delete("nivel");
+      }
+      window.history.replaceState(null, "", url.toString());
+    }
+  };
+
+  Vista.prototype.revisarTurnoBot = function () {
+    if (this.turnoDelBot() && !this.botPensando && !this.ocupado) {
+      this.jugarBot();
+    }
+  };
+
+  Vista.prototype.jugarBot = function () {
+    var self = this;
+    this.botPensando = true;
+    this.ocupado = true;
+    var texto = document.getElementById("status-text");
+    if (texto) {
+      texto.textContent = "El bot está pensando…";
+      texto.classList.remove("estado-oculto");
+    }
+    return pedirJSON(this.urls.bot, cuerpoForm({ nivel: this.bot.nivel }))
+      .then(function () {
+        return self.refrescar();
+      })
+      .catch(function (error) {
+        self.mostrarAviso(error.message || "El bot no pudo jugar.", "error");
+        self.bot.color = "";
+        self.sincronizarPanelBot();
+        return self.refrescar().catch(function () {});
+      })
+      .then(function () {
+        self.botPensando = false;
+        self.ocupado = false;
+      });
+  };
+
+  var puedeSeleccionarOriginal = Vista.prototype.puedeSeleccionar;
+  Vista.prototype.puedeSeleccionar = function (notacion) {
+    if (this.botPensando || this.turnoDelBot()) {
+      return false;
+    }
+    return puedeSeleccionarOriginal.call(this, notacion);
+  };
+
+  var seleccionarOriginal = Vista.prototype.seleccionar;
+  Vista.prototype.seleccionar = function (notacion) {
+    seleccionarOriginal.call(this, notacion);
+    if (this.calorActivo) {
+      this.cargarCalor();
+    }
+  };
+
+  var clicOriginal = Vista.prototype.alClicCasilla;
+  Vista.prototype.alClicCasilla = function (notacion) {
+    var antes = this.seleccion;
+    clicOriginal.call(this, notacion);
+    if (this.seleccion !== antes && !this.ocupado) {
+      this.repintar();
+      if (this.calorActivo) {
+        this.cargarCalor();
+      }
+    }
+  };
+
+  // Con el bot activo, deshacer retira también la respuesta del bot.
+  Vista.prototype.deshacer = function () {
+    var self = this;
+    if (!this.urls.deshacer || this.ocupado) {
+      return;
+    }
+    this.ocupado = true;
+    var veces =
+      this.bot.color &&
+      this.estado &&
+      this.estado.turno !== this.bot.color &&
+      this.estado.historial.length >= 2
+        ? 2
+        : 1;
+    var una = function () {
+      return pedirJSON(self.urls.deshacer, { method: "POST" });
+    };
+    var cadena = una();
+    if (veces === 2) {
+      cadena = cadena.then(una);
+    }
+    cadena
+      .then(function () {
+        return self.refrescar();
+      })
+      .catch(function (error) {
+        self.mostrarAviso(error.message || "No se pudo deshacer la jugada.", "error");
+        return self.refrescar().catch(function () {});
+      })
+      .then(function () {
+        self.ocupado = false;
+      });
+  };
+
+  /* ---------- Sugerencia ---------- */
+  Vista.prototype.sugerir = function () {
+    var self = this;
+    if (this.terminada || this.ocupado) {
+      return;
+    }
+    var boton = document.getElementById("btn-sugerir");
+    if (boton) {
+      boton.disabled = true;
+      boton.textContent = "Pensando…";
+    }
+    pedirJSON(this.urls.sugerencia)
+      .then(function (datos) {
+        var sugerencia = datos.sugerencia;
+        if (!sugerencia) {
+          self.mostrarAviso("No hay jugadas que sugerir.", "error");
+          return;
+        }
+        self.sugerenciaMarca = sugerencia;
+        self.marcaError = null;
+        self.repintar();
+        self.mostrarAviso(
+          "Sugerencia: " +
+            sugerencia.origen +
+            " → " +
+            sugerencia.destino +
+            " (evaluación " +
+            peones(sugerencia.evaluacion) +
+            ")",
+          "ok"
+        );
+      })
+      .catch(function (error) {
+        self.mostrarAviso(error.message, "error");
+      })
+      .then(function () {
+        if (boton) {
+          boton.disabled = false;
+          boton.textContent = "Sugerir jugada";
+        }
+      });
+  };
+
+  /* ---------- Mapa de calor ---------- */
+  Vista.prototype.alternarCalor = function () {
+    this.calorActivo = !this.calorActivo;
+    var boton = document.getElementById("btn-calor");
+    var leyenda = document.getElementById("leyenda-calor");
+    if (boton) {
+      boton.classList.toggle("hud-btn-activo", this.calorActivo);
+      boton.setAttribute("aria-pressed", this.calorActivo ? "true" : "false");
+    }
+    if (leyenda) {
+      leyenda.hidden = !this.calorActivo;
+    }
+    if (this.calorActivo) {
+      this.cargarCalor();
+    } else {
+      this.calor = null;
+      this.repintar();
+    }
+  };
+
+  Vista.prototype.cargarCalor = function () {
+    var self = this;
+    if (!this.calorActivo || this.terminada || this.turnoDelBot()) {
+      return;
+    }
+    var token = (this.calorToken += 1);
+    var url = this.urls.calor + (this.seleccion ? "?origen=" + this.seleccion : "");
+    pedirJSON(url)
+      .then(function (datos) {
+        if (token !== self.calorToken || !self.calorActivo) {
+          return;
+        }
+        var mapa = new Map();
+        var mejor = null;
+        datos.casillas.forEach(function (casilla) {
+          mapa.set(casilla.destino, casilla);
+          if (!mejor || casilla.valor > mejor.valor) {
+            mejor = casilla;
+          }
+        });
+        self.calor = mapa;
+        var texto = document.getElementById("texto-calor");
+        if (texto) {
+          texto.textContent = mejor
+            ? (self.seleccion
+                ? "Mejor destino de esta pieza: "
+                : "Mejor jugada: " + mejor.origen + " → ") +
+              mejor.destino +
+              " (" +
+              peones(mejor.valor) +
+              ")."
+            : "Sin jugadas disponibles.";
+        }
+        self.repintar();
+      })
+      .catch(function (error) {
+        self.mostrarAviso(error.message, "error");
+      });
+  };
+
+  var resaltadosOriginal = Vista.prototype.pintarResaltados;
+  Vista.prototype.pintarResaltados = function () {
+    resaltadosOriginal.call(this);
+    if (!this.estado || !this.casillas) {
+      return;
+    }
+    var THREE = this.THREE;
+    var casillas = this.casillas;
+    var teñir = function (notacion, hex, intensidad) {
+      var casilla = casillas.get(notacion);
+      if (!casilla) {
+        return;
+      }
+      casilla.material.color.setHex(hex);
+      casilla.material.emissive.setHex(hex);
+      casilla.material.emissiveIntensity = intensidad;
+    };
+    if (this.calor) {
+      this.calor.forEach(function (info, notacion) {
+        var casilla = casillas.get(notacion);
+        if (!casilla) {
+          return;
+        }
+        var color = new THREE.Color().setHSL(info.relativo * 0.33, 0.72, 0.42);
+        casilla.material.color.copy(color);
+        casilla.material.emissive.copy(color);
+        casilla.material.emissiveIntensity = 0.45;
+      });
+    }
+    if (this.marcaError) {
+      teñir(this.marcaError.jugada.origen, 0xb91c1c, 0.6);
+      teñir(this.marcaError.jugada.destino, 0xef4444, 0.8);
+      if (this.marcaError.mejor) {
+        teñir(this.marcaError.mejor.origen, 0x0891b2, 0.6);
+        teñir(this.marcaError.mejor.destino, 0x22d3ee, 0.8);
+      }
+    }
+    if (this.sugerenciaMarca) {
+      teñir(this.sugerenciaMarca.origen, 0x0891b2, 0.6);
+      teñir(this.sugerenciaMarca.destino, 0x22d3ee, 0.8);
+    }
+    this.solicitarRender();
+  };
+
+  var respaldoOriginal = Vista.prototype.pintarRespaldo;
+  Vista.prototype.pintarRespaldo = function (estado) {
+    respaldoOriginal.call(this, estado);
+    if (!this.fbTablero) {
+      return;
+    }
+    var tablero = this.fbTablero;
+    var pintar = function (notacion, fondo) {
+      var boton = tablero.querySelector('[data-notacion="' + notacion + '"]');
+      if (boton) {
+        boton.style.background = fondo;
+      }
+    };
+    if (this.calor) {
+      this.calor.forEach(function (info, notacion) {
+        pintar(notacion, colorCalor(info.relativo));
+      });
+    }
+    if (this.marcaError) {
+      pintar(this.marcaError.jugada.origen, "#b91c1c");
+      pintar(this.marcaError.jugada.destino, "#ef4444");
+      if (this.marcaError.mejor) {
+        pintar(this.marcaError.mejor.origen, "#0891b2");
+        pintar(this.marcaError.mejor.destino, "#22d3ee");
+      }
+    }
+    if (this.sugerenciaMarca) {
+      pintar(this.sugerenciaMarca.origen, "#0891b2");
+      pintar(this.sugerenciaMarca.destino, "#22d3ee");
+    }
+  };
+
+  /* ---------- Análisis por jugada ---------- */
+  Vista.prototype.pintarHistorial = function (estado) {
+    var contenedor = document.getElementById("move-history");
+    if (!contenedor) {
+      return;
+    }
+    var self = this;
+    var historial = estado.historial || [];
+    contenedor.textContent = "";
+    if (historial.length === 0) {
+      var vacio = document.createElement("div");
+      vacio.className = "vacio-mini centrado";
+      vacio.textContent = "Selecciona una pieza para iniciar";
+      contenedor.appendChild(vacio);
+      return;
+    }
+    for (var i = 0; i < historial.length; i += 2) {
+      var fila = document.createElement("div");
+      fila.className = "historial-fila";
+      var numero = document.createElement("span");
+      numero.className = "historial-num";
+      numero.textContent = Math.floor(i / 2) + 1 + ".";
+      fila.appendChild(numero);
+      [0, 1].forEach(function (k) {
+        var indice = i + k;
+        var celda = document.createElement("span");
+        celda.className = k === 0 ? "historial-blanca" : "historial-negra";
+        var jugada = historial[indice];
+        if (jugada) {
+          celda.classList.add("historial-jugada");
+          celda.textContent = jugada.san;
+          var info = self.analisisJugadas[indice];
+          if (info && info.error) {
+            var tipo = info.error.tipo;
+            celda.classList.add("con-error", "error-" + tipo);
+            var marca = document.createElement("b");
+            marca.className = "marca-jugada";
+            marca.textContent = MARCAS[tipo] || "";
+            celda.appendChild(marca);
+            celda.title =
+              NOMBRES_TIPO[tipo] + ": pierde " + (info.error.perdida / 100).toFixed(1) + " peones";
+          } else if (info && info.evaluacion !== null && info.evaluacion !== undefined) {
+            celda.classList.add("analizada");
+            celda.title = "Buena jugada";
+          }
+          celda.addEventListener("click", function () {
+            self.mostrarMejor(indice);
+          });
+        }
+        fila.appendChild(celda);
+      });
+      contenedor.appendChild(fila);
+    }
+    contenedor.scrollTop = contenedor.scrollHeight;
+  };
+
+  Vista.prototype.mostrarMejor = function (indice) {
+    var self = this;
+    var info = this.analisisJugadas[indice];
+    this.sugerenciaMarca = null;
+    if (!info || info.evaluacion === null || info.evaluacion === undefined) {
+      this.marcaError = null;
+      this.repintar();
+      this.mostrarAviso("Pulsa «Analizar partida» para clasificar esta jugada.", "ok");
+      return;
+    }
+    if (!info.error) {
+      this.marcaError = null;
+      this.repintar();
+      this.mostrarAviso(info.san + " fue una buena jugada.", "ok");
+      return;
+    }
+    pedirJSON(this.urls.mejor.replace("/jugadas/0/", "/jugadas/" + indice + "/"))
+      .then(function (datos) {
+        self.marcaError = {
+          jugada: { origen: info.origen, destino: info.destino },
+          mejor: datos.mejor
+        };
+        self.repintar();
+        self.mostrarAviso(
+          NOMBRES_TIPO[info.error.tipo] +
+            ": " +
+            info.san +
+            " pierde " +
+            (info.error.perdida / 100).toFixed(1) +
+            " peones" +
+            (datos.mejor
+              ? ". El motor jugaba " + datos.mejor.origen + " → " + datos.mejor.destino + " (azul)."
+              : "."),
+          "error"
+        );
+      })
+      .catch(function (error) {
+        self.mostrarAviso(error.message, "error");
+      });
+  };
+
+  Vista.prototype.cargarAnalisisJugadas = function (avisar) {
+    var self = this;
+    if (!this.urls.jugadasAnalisis) {
+      return;
+    }
+    pedirJSON(this.urls.jugadasAnalisis)
+      .then(function (datos) {
+        self.analisisJugadas = datos.jugadas || [];
+        var resumen = document.getElementById("resumen-analisis");
+        if (resumen) {
+          resumen.hidden = !datos.analizada;
+          var textos = {
+            buena: " buenas",
+            imprecision: " imprecisiones",
+            error: " errores",
+            error_grave: " graves"
+          };
+          resumen.querySelectorAll(".chip").forEach(function (chip) {
+            var tipo = chip.getAttribute("data-tipo");
+            chip.textContent = (datos.resumen[tipo] || 0) + textos[tipo];
+          });
+        }
+        if (self.estado) {
+          self.pintarHistorial(self.estado);
+        }
+        if (avisar) {
+          var malas =
+            datos.resumen.imprecision + datos.resumen.error + datos.resumen.error_grave;
+          self.mostrarAviso(
+            malas === 0
+              ? "Análisis listo: no se detectaron errores."
+              : "Análisis listo: " +
+                  malas +
+                  " jugada(s) con fallos. Toca una marcada en el historial.",
+            malas === 0 ? "ok" : "error"
+          );
+        }
+      })
+      .catch(function () {});
+  };
+
+  Vista.prototype.analizarPartida = function () {
+    var self = this;
     var bloque = document.getElementById("analisis");
-    if (!bloque || bloque.getAttribute("data-estado") !== "en curso") {
+    pedirJSON(this.urls.analizar, { method: "POST" })
+      .then(function () {
+        if (bloque) {
+          bloque.setAttribute("data-estado", "en curso");
+        }
+        self.sondearAnalisis();
+      })
+      .catch(function (error) {
+        self.mostrarAviso(error.message || "No se pudo lanzar el análisis.", "error");
+      });
+  };
+
+  Vista.prototype.sondearAnalisis = function () {
+    var bloque = document.getElementById("analisis");
+    if (!bloque || this.analisisTimer) {
       return;
     }
     var url = bloque.getAttribute("data-url");
     var self = this;
-
+    var detener = function () {
+      clearInterval(self.analisisTimer);
+      self.analisisTimer = null;
+    };
     var consultar = function () {
-      fetch(url, {
-        headers: { Accept: "application/json" },
-        cache: "no-store"
-      })
-        .then(function (respuesta) {
-          if (!respuesta.ok) {
-            throw new Error("sin respuesta");
-          }
-          return respuesta.json();
-        })
+      pedirJSON(url)
         .then(function (datos) {
           var texto = bloque.querySelector(".progreso-texto");
           if (texto) {
             texto.textContent =
-              datos.estado +
-              ": " +
-              datos.hechas +
-              "/" +
-              datos.total +
-              " (" +
-              datos.porcentaje +
-              "%)";
+              datos.estado + ": " + datos.hechas + "/" + datos.total + " (" + datos.porcentaje + "%)";
           }
           var barra = bloque.querySelector(".barra");
           if (barra) {
@@ -2104,17 +2686,25 @@
             error.remove();
           }
           if (datos.estado !== "en curso") {
-            clearInterval(self.analisisTimer);
-            self.analisisTimer = null;
+            detener();
+            bloque.setAttribute("data-estado", datos.estado);
+            if (datos.estado === "terminado") {
+              self.cargarAnalisisJugadas(true);
+            }
           }
         })
-        .catch(function () {
-          clearInterval(self.analisisTimer);
-          self.analisisTimer = null;
-        });
+        .catch(detener);
     };
+    consultar();
+    this.analisisTimer = setInterval(consultar, 700);
+  };
 
-    this.analisisTimer = setInterval(consultar, 1200);
+  Vista.prototype.iniciarSondeoAnalisis = function () {
+    this.iniciarExtras();
+    var bloque = document.getElementById("analisis");
+    if (bloque && bloque.getAttribute("data-estado") === "en curso") {
+      this.sondearAnalisis();
+    }
   };
 
   /* ===================================================================

@@ -296,8 +296,7 @@ Trabajo exclusivamente en `app/interface/` y `tests/`; sin tocar
   listado) y pruebas de regresión.
 - Sin cambios en lógica de negocio ni en responsabilidades de Andrés.
 - Verificación: **431 passed**, `node --check` OK, CDP/WebGL sin errores.
-- Push posterior a esta corrección: el usuario pidió subirlo después; quedó
-  incluido en el push final a `origin` y `grupo8`.
+- Push posterior a esta corrección: quedó incluido en el push final a `origin` y `grupo8`.
 
 ## 2026-11-30 — Cierre de revisión de vista
 
@@ -560,3 +559,93 @@ tipos con `EntradaInvalidaError`.
   consume y la importación CSV conserva la fecha original.
 - Verificación: **594 passed** en Python 3.12 y 3.14, `node --check` correcto.
 - Cambios publicados en `origin` y `grupo8` (`main` y `feat/integracion-v1`).
+
+## 2026-12-01 — Aperturas y progreso en el controller (Andres)
+
+> Nota: esta entrada es anterior a la integración de arriba. Los pendientes de
+> persistencia de aperturas y de rutas (`exportar`, `deshacer`, `progreso`) se
+> resolvieron en `f871a62`; aquí se conserva el registro histórico.
+
+Rama: `feat/aperturas-progreso` (base `fb9fafe`). Trabajo **solo** en
+`app/business_logic/` y `tests/`; no se tocaron `persistence/`, `interface/` ni
+los contratos de `ports.py`/`errors.py`.
+
+### Cambios
+
+- `controller.py`: `catalogo_aperturas()` arma el árbol ECO desde la lista
+  plana del puerto; `asignar_apertura(partida_id, eco)` normaliza el ECO,
+  valida el tipo devuelto por el adaptador y persiste la partida bajo su lock.
+- `controller.py`: `deshacer(partida_id)` retira la última jugada bajo el lock
+  de la partida y devuelve `None` si no había jugadas (no es error).
+- `controller.py`: `_fecha_hora()` respeta el reloj inyectado para la fecha y
+  conserva la hora real (antes `_ahora()` ignoraba el reloj de las pruebas).
+- `test_controller.py`: pruebas de catálogo vacío, ECO vacío y adaptador que
+  devuelve un tipo que no es `Apertura` (se corta con `ErrorDominio`).
+- `controller.crear_partida()` acepta `fecha: datetime | date | None`. Así la
+  importación CSV puede **conservar la fecha original**; si se omite, se sigue
+  usando el reloj inyectado. Un tipo inválido lanza `EntradaInvalidaError`.
+
+### Validación del esquema CSV (lo pidió  Alejandro)
+
+Se **aprueba** el esquema `partida,orden,fecha,fen,origen,destino,promocion`
+para la v1.0: una fila por jugada, `orden` único y >= 1 dentro de `partida`,
+mismo `fen` en todo el grupo, casillas validadas con `Posicion.desde_notacion`
+y promoción en letras FEN (`Q/R/B/N`).
+
+Recomendaciones (no bloquean):
+- Validar que la `fecha` no cambie dentro de un mismo grupo (`partida`); hoy
+  se usa la de la primera fila y las demás se ignoran.
+- Hacer `leer_partidas_csv(texto, hoy=None)` inyectable para que la prueba de
+  `test_previsualizar_en_json` no dependa de `date.today()`.
+- Si se quiere conservar el resultado (`1-0`, `0-1`, tablas), añadir columna
+  `resultado`; para análisis y entrenamiento no es necesaria.
+- Sin CSRF es aceptable en v1.0 (app local sin autenticación); si se despliega
+  con cuentas, habría que añadirlo. No se añadieron dependencias.
+
+### Verificación
+
+- `python -m pytest -q`: **539 passed, 1 failed**. El fallo es
+  `test_interface_importar.py::test_previsualizar_en_json`, de la capa de
+  Alejandro: `csv_io._leer_fecha` usa `date.today()` y la prueba fijaba
+  `2026-11-30`; expiró al cambiar el día. No es regresión de este cambio.
+- Benchmark de hilos (`python -m app.utilities.benchmark_hilos --hilos 1,2,4
+  --tareas 8 --profundidad 2 --repeticiones 2`), Python 3.14.0 / win32:
+
+  | Hilos | Tiempo (s) | Speedup |
+  |------:|-----------:|--------:|
+  | 1 | 4.801 | 1.00x |
+  | 2 | 4.837 | 0.99x |
+  | 4 | 8.710 | 0.55x |
+
+  Conclusión honesta para el informe: los hilos **no** aceleran el cálculo de
+  CPU por el GIL; sirven para que `POST /analizar` responda mientras el
+  análisis corre en segundo plano.
+
+### Handoff a Alejandro (no se tocó)
+
+- `persistence/sqlite.py` y `json_store.py` siguen devolviendo `[]`/`None` en
+  `listar_aperturas`/`obtener_apertura`.
+- `persistence/partidas.py` ignora `Partida.apertura` (recibe `apertura_id`
+  aparte): `asignar_apertura` no persistirá en SQLite/JSON hasta que el mapper
+  use el campo de la entidad.
+- `interface/routes.py` aún no expone `deshacer`, aperturas ni progreso, y no
+  existe `GET /exportar/<id>`.
+- `csv_io` debería aceptar una fecha inyectable para eliminar la prueba que
+  expiró.
+- **Para conservar la fecha en la importación**, la ruta debe pasar el dato:
+  `crear_partida(tablero, turno, fecha=importada.fecha)` en
+  `POST /importar/confirmar`.
+
+### REGISTRO IA
+
+- Fecha: 2026-12-01
+- Responsable: Andres (`business_logic/`)
+- Generado: 3 pruebas de borde del controller, la integración de aperturas,
+  `deshacer`, reloj inyectado y `crear_partida(fecha=...)`; validación del
+  esquema CSV.
+- Qué revisar: que el commit no incluya archivos de `persistence/` ni
+  `interface/`, y que el mensaje refleje los tres cambios.
+- Posibles errores: `deshacer` tras `abandonar` revive la partida
+  (`_reconstruir` vuelve a `EN_CURSO`); no se prueba porque la interfaz
+  deshabilita Deshacer al terminar. Los ejercicios de jugadas deshechas no se
+  borran.

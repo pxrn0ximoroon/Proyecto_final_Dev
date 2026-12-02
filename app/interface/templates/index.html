@@ -3,64 +3,94 @@
 {% block titulo %}Partidas · ChessLab{% endblock %}
 
 {% block contenido %}
-  <div class="encabezado-seccion">
-    <div>
-      <h1>Partidas</h1>
+  <section class="portada-lobby">
+    <div class="portada-texto">
+      <p class="etiqueta">Laboratorio de ajedrez</p>
+      <h1>Juega, analiza tus errores y vuelve a practicarlos</h1>
       <p class="ayuda">
-        {{ partidas|length }} partida(s) guardada(s) ·
-        {{ pendientes }} ejercicio(s) para repasar hoy ·
-        Elo estimado: {{ progreso.elo_estimado }} ·
+        Cada partida se guarda y se analiza con el motor propio. Los errores graves
+        se convierten en ejercicios que repasas a 1, 3, 7 y 21 días.
+      </p>
+      <div class="estadisticas">
+        <a class="estadistica" href="{{ url_for('chesslab.progreso') }}">
+          <strong>{{ progreso.elo_estimado }}</strong><span>Elo estimado</span>
+        </a>
+        <a class="estadistica" href="{{ url_for('chesslab.entrenar') }}">
+          <strong>{{ pendientes }}</strong><span>ejercicio(s) hoy</span>
+        </a>
+        <a class="estadistica" href="{{ url_for('chesslab.progreso') }}">
+          <strong>{{ progreso.total_errores }}</strong><span>error(es) en {{ progreso.jugadas }} jugada(s)</span>
+        </a>
+        <div class="estadistica">
+          <strong>{{ partidas|length }}</strong><span>partida(s) guardada(s)</span>
+        </div>
+      </div>
+      <p class="ayuda nota-elo">
+        Elo estimado: {{ progreso.elo_estimado }} (aproximación según tu pérdida media por jugada) ·
         {{ progreso.total_errores }} error(es) en {{ progreso.jugadas }} jugada(s).
-        <a href="{{ url_for('chesslab.progreso') }}">Ver progreso</a>.
       </p>
     </div>
-    <form method="post" action="{{ url_for('chesslab.crear_partida') }}">
-      <button class="boton primario" type="submit">Nueva partida</button>
+
+    <form class="tarjeta-bot" method="post" action="{{ url_for('chesslab.crear_partida') }}">
+      <h2>Jugar contra el bot</h2>
+      <input type="hidden" name="modo" value="bot">
+      <label>Tu color
+        <select name="color">
+          <option value="blanco">Blancas</option>
+          <option value="negro">Negras</option>
+          <option value="azar">Al azar</option>
+        </select>
+      </label>
+      <label>Nivel
+        <select name="nivel">
+          <option value="1">Fácil</option>
+          <option value="2" selected>Medio</option>
+          <option value="3">Difícil (piensa más)</option>
+        </select>
+      </label>
+      <button class="boton primario grande" type="submit">Jugar contra el bot</button>
+      <button class="boton" type="submit" formaction="{{ url_for('chesslab.crear_partida') }}"
+              name="modo" value="libre">Partida libre (dos jugadores)</button>
     </form>
+  </section>
+
+  <div class="encabezado-seccion">
+    <h2>Tus partidas</h2>
+    <a class="boton" href="{{ url_for('chesslab.importar') }}">Importar CSV</a>
   </div>
 
   {% if partidas %}
-    <table class="tabla">
-      <thead>
-        <tr>
-          <th>#</th>
-          <th>Fecha</th>
-          <th>Estado</th>
-          <th>Resultado</th>
-          <th>Apertura</th>
-          <th>Jugadas</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for partida in partidas %}
-          <tr data-numero="{{ loop.index }}" data-partida="{{ partida.id }}">
-            <td>{{ loop.index }}</td>
-            <td>{{ partida.fecha.strftime("%Y-%m-%d %H:%M") }}</td>
-            <td>{{ partida.estado.value }}</td>
-            <td><code>{{ partida.resultado }}</code></td>
-            <td>
-              {% if partida.apertura %}
-                <span title="{{ partida.apertura.nombre }}">{{ partida.apertura.eco }}</span>
-              {% else %}
-                —
-              {% endif %}
-            </td>
-            <td>{{ partida.jugadas|length }}</td>
-            <td class="acciones-fila">
-              <a class="boton" href="{{ url_for('chesslab.ver_partida', partida_id=partida.id) }}">
-                Ver
-              </a>
-              <form method="post" action="{{ url_for('chesslab.eliminar', partida_id=partida.id) }}"
-                    onsubmit="return confirm('¿Eliminar la partida {{ loop.index }}? Las demás se renumerarán.');">
-                <button class="boton peligro" type="submit">Eliminar</button>
-              </form>
-            </td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+    <div class="rejilla-partidas">
+      {% for partida in partidas %}
+        <article class="tarjeta-partida" data-numero="{{ loop.index }}" data-partida="{{ partida.id }}">
+          <header>
+            <h3>Partida {{ loop.index }}</h3>
+            <span class="insignia estado-{{ partida.estado.value|replace(' ', '-') }}">{{ partida.estado.value }}</span>
+          </header>
+          <p class="meta">{{ partida.fecha.strftime("%Y-%m-%d %H:%M") }}</p>
+          <dl>
+            <div><dt>Resultado</dt><dd><code>{{ partida.resultado }}</code></dd></div>
+            <div><dt>Jugadas</dt><dd>{{ partida.jugadas|length }}</dd></div>
+            <div><dt>Apertura</dt>
+              <dd>
+                {% if partida.apertura %}
+                  <span title="{{ partida.apertura.nombre }}">{{ partida.apertura.eco }}</span>
+                {% else %}—{% endif %}
+              </dd>
+            </div>
+          </dl>
+          <div class="acciones-fila">
+            <a class="boton primario" href="{{ url_for('chesslab.ver_partida', partida_id=partida.id) }}">Abrir</a>
+            <a class="boton" href="{{ url_for('chesslab.ver_partida', partida_id=partida.id, bot='negro', nivel=2) }}">Contra bot</a>
+            <form method="post" action="{{ url_for('chesslab.eliminar', partida_id=partida.id) }}"
+                  onsubmit="return confirm('¿Eliminar la partida {{ loop.index }}? Las demás se renumerarán.');">
+              <button class="boton peligro" type="submit">Eliminar</button>
+            </form>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
   {% else %}
-    <p class="vacio">Todavía no hay partidas. Crea la primera para empezar.</p>
+    <p class="vacio">Todavía no hay partidas. Empieza una contra el bot para probar el análisis.</p>
   {% endif %}
 {% endblock %}
